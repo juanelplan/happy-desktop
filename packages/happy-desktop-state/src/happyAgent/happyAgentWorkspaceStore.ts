@@ -59,9 +59,11 @@ import type { ConversationSummary } from "../conversation/conversationSummary.js
 import type { Loadable } from "../conversation/loadable.js";
 import { UserError, type AgentTurnTraceSummary } from "../types.js";
 import {
+    COMPOSER_MESSAGE_QUOTES_ATTACHMENT_ID,
     composerStoreCreate,
     type ComposerAttachment,
     type ComposerCommand,
+    type ComposerMessageQuoteCapture,
     type ComposerReviewComment,
     type ComposerSnapshot,
     type ComposerSource,
@@ -112,6 +114,7 @@ import {
     HAPPY_AGENT_COMPOSER_FILE_MAX_BYTES,
     happyAgentComposerAttachmentsValidate,
     happyAgentImageInputsOf,
+    happyAgentQuotesTextAppend,
     happyAgentWorkspaceAttachmentData,
 } from "./happyAgentComposerAttachment.js";
 import {
@@ -2232,6 +2235,16 @@ export interface HappyAgentWorkspaceStore {
     composerAttachmentsAdd(files: readonly File[], origin: HappyAgentAttachmentsOrigin): void;
     /** Removes one attachment from the addressed draft. */
     composerAttachmentRemove(attachmentId: string): void;
+    /**
+     * Quotes a passage of the transcript into the addressed draft, with the
+     * reader's reply to it. Quotes are kept with the draft they wait in, and
+     * across a reload, until the message carrying them is sent.
+     */
+    composerQuoteAdd(quote: ComposerMessageQuoteCapture): void;
+    /** Rewrites the reply to one quote in the addressed draft. */
+    composerQuoteCommentUpdate(quoteId: string, comment: string): void;
+    /** Drops one quote from the addressed draft. */
+    composerQuoteRemove(quoteId: string): void;
 
     /*
      * How the next turn will be configured. Picking states an intent and sending
@@ -5938,7 +5951,13 @@ export function happyAgentWorkspaceStoreCreate(
                     ),
                 );
             }
-            return { text: happyAgentCommentsTextAppend(text, attachments), files };
+            return {
+                text: happyAgentCommentsTextAppend(
+                    happyAgentQuotesTextAppend(text, attachments),
+                    attachments,
+                ),
+                files,
+            };
         }
         const paths: string[] = [];
         for (const attachment of attachments) {
@@ -5954,7 +5973,10 @@ export function happyAgentWorkspaceStoreCreate(
         }
         return {
             text: happyAgentAttachmentTextAppend(
-                happyAgentCommentsTextAppend(text, attachments),
+                happyAgentCommentsTextAppend(
+                    happyAgentQuotesTextAppend(text, attachments),
+                    attachments,
+                ),
                 paths,
             ),
             files: [],
@@ -5991,7 +6013,7 @@ export function happyAgentWorkspaceStoreCreate(
     // Retain the owning composer, not a mirrored draft. Never persisted or shared with another window.
     const voiceComposers = new Map<HappyAgentSessionId, ComposerStore>();
 
-    const attachmentsRemember = <Key>(
+    const attachmentsRemember = <Key extends string>(
         held: Map<Key, readonly ComposerAttachment[]>,
         key: Key,
         target: ComposerStore,
@@ -6004,6 +6026,25 @@ export function happyAgentWorkspaceStoreCreate(
             .attachments.filter((attachment) => attachment.kind !== "reviewComments");
         if (attachments.length === 0) held.delete(key);
         else held.set(key, attachments);
+        // Quotes are words rather than bytes, so they also outlive the window.
+        const quotes = attachments.find((attachment) => attachment.kind === "messageQuotes");
+        client.memory.quoteDraftWrite(key, quotes?.kind === "messageQuotes" ? quotes.quotes : []);
+    };
+
+    /**
+     * What a draft starts holding: what it held when it was last left in this
+     * window, or else the quotes it held when the window last closed.
+     */
+    const attachmentsRecall = <Key extends string>(
+        held: Map<Key, readonly ComposerAttachment[]>,
+        key: Key,
+    ): readonly ComposerAttachment[] => {
+        const kept = held.get(key);
+        if (kept !== undefined) return kept;
+        const quotes = client.memory.quoteDraftRead(key);
+        return quotes.length === 0
+            ? []
+            : [{ kind: "messageQuotes", id: COMPOSER_MESSAGE_QUOTES_ATTACHMENT_ID, quotes }];
     };
 
     /**
@@ -6286,7 +6327,7 @@ export function happyAgentWorkspaceStoreCreate(
             },
             ...(carriedText === undefined ? {} : { text: carriedText }),
             attachments: [
-                ...(conversationAttachments.get(conversationId) ?? []),
+                ...attachmentsRecall(conversationAttachments, conversationId),
                 ...fileCommentsAttachments(),
             ],
             output: (event) => {
@@ -6296,6 +6337,9 @@ export function happyAgentWorkspaceStoreCreate(
                         attachmentsRemember(conversationAttachments, conversationId, created);
                         return;
                     case "attachmentAdded":
+                    case "quoteAdded":
+                    case "quoteCommentUpdated":
+                    case "quoteRemoved":
                         attachmentsRemember(conversationAttachments, conversationId, created);
                         return;
                     case "textUpdated":
@@ -9087,7 +9131,7 @@ export function happyAgentWorkspaceStoreCreate(
                 capabilities: { shellMode: false, commands: [], mentions: true },
                 text: client.memory.groupRead(groupId)?.draft ?? "",
                 attachments: [
-                    ...(groupAttachments.get(groupId) ?? []),
+                    ...attachmentsRecall(groupAttachments, groupId),
                     ...fileCommentsAttachments(),
                 ],
                 output: (event) => {
@@ -9100,6 +9144,9 @@ export function happyAgentWorkspaceStoreCreate(
                             attachmentsRemember(groupAttachments, groupId, created);
                             return;
                         case "attachmentAdded":
+                        case "quoteAdded":
+                        case "quoteCommentUpdated":
+                        case "quoteRemoved":
                             attachmentsRemember(groupAttachments, groupId, created);
                             return;
                         case "textSubmitted":
@@ -10379,6 +10426,16 @@ export function happyAgentWorkspaceStoreCreate(
             const target = groupComposer ?? composer;
             if (target) attachmentRemoveFrom(target, attachmentId);
         },
+        composerQuoteAdd(quote) {
+            // Unique past a reload too, where the draft's earlier quotes come back.
+            (groupComposer ?? composer)
+                ?.getState()
+                .quoteAdd({ ...quote, id: `quote:${crypto.randomUUID()}` });
+        },
+        composerQuoteCommentUpdate: (quoteId, comment) =>
+            (groupComposer ?? composer)?.getState().quoteCommentUpdate(quoteId, comment),
+        composerQuoteRemove: (quoteId) =>
+            (groupComposer ?? composer)?.getState().quoteRemove(quoteId),
 
         sessionModelUpdate(input) {
             if (groupDraft) groupDraft.modelUpdate(input);

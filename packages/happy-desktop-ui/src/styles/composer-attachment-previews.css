@@ -30,7 +30,8 @@
 /* Review notes are not a thing to look at, so they do not take a preview
  * square: they are one line saying how many are going, sized to their own
  * words. */
-.happy-composer-attachments__item[data-kind="comments"] {
+.happy-composer-attachments__item[data-kind="comments"],
+.happy-composer-attachments__item[data-kind="quotes"] {
     width: auto;
     height: 32px;
     padding: 0 10px;
@@ -153,7 +154,8 @@
 
 /* The pill is short enough that a disc straddling its corner would sit off its
  * end rather than on it, so the close sits inside the pill instead. */
-.happy-composer-attachments__item[data-kind="comments"] .happy-composer-attachment-remove {
+.happy-composer-attachments__item[data-kind="comments"] .happy-composer-attachment-remove,
+.happy-composer-attachments__item[data-kind="quotes"] .happy-composer-attachment-remove {
     top: 2px;
     right: -6px;
 }

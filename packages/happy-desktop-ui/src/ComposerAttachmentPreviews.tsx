@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import type { ImageViewerLoadedImage } from "./ImageViewer";
 import { Ionicon, Octicon } from "./vectorIcons/VectorIcon";
 
-export type ComposerAttachmentPreviewKind = "comments" | "file" | "image" | "video";
+export type ComposerAttachmentPreviewKind = "comments" | "file" | "image" | "quotes" | "video";
 
 /** One review note behind a `comments` chip, already said the way it reads. */
 export type ComposerAttachmentNote = {
@@ -74,19 +74,22 @@ export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProp
                     // A chip that shows its notes under the pointer has no use
                     // for a native bubble arriving over them a moment later.
                     title={
-                        item.kind === "comments"
+                        item.kind === "comments" || item.kind === "quotes"
                             ? undefined
                             : item.detail
                               ? `${item.name} · ${item.detail}`
                               : item.name
                     }
                 >
-                    {item.kind === "comments" ? (
+                    {item.kind === "comments" || item.kind === "quotes" ? (
                         <span
                             className="happy-composer-attachments__comments"
                             data-happy-desktop-ui="composer-attachment-comments"
                         >
-                            <Octicon name="comment" size={14} />
+                            <Octicon
+                                name={item.kind === "quotes" ? "quote" : "comment"}
+                                size={14}
+                            />
                             <span className="happy-composer-attachments__comments-label">
                                 {item.name}
                             </span>

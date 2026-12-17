@@ -113,6 +113,15 @@ function attachmentPreviewsOf(
                     ...(comment.stale ? { stale: true } : {}),
                 })),
             };
+        if (attachment.kind === "messageQuotes")
+            return {
+                id: attachment.id,
+                kind: "quotes" as const,
+                name:
+                    attachment.quotes.length === 1
+                        ? "1 quote"
+                        : `${String(attachment.quotes.length)} quotes`,
+            };
         const mediaType = attachment.mediaType;
         const kind = mediaType.startsWith("image/")
             ? "image"
