@@ -1,12 +1,16 @@
 import { useRef, useState } from "react";
 import { escapeLayerRegister } from "./escapeLayers";
+import { commandModifier, commandModifierHeld } from "./keyboardShortcut";
 import { quoteOverlayPlace, type QuoteAnchor } from "./quoteOverlayPlacement";
 import { QuoteReplyPopover } from "./QuoteReplyPopover";
+import { quoteSourceRegister } from "./quoteSources";
 import { Octicon } from "./vectorIcons/VectorIcon";
 import { WindowOverlay } from "./WindowOverlay";
 
 /** A passage the reader quoted from one message, with their reply to it. */
 export type MessageQuoteCapture = {
+    /** Minted here, so the passage can be found again from the draft by it. */
+    readonly id: string;
     readonly text: string;
     readonly comment?: string;
     /** The whole passage came from inside one code block. */
@@ -27,6 +31,23 @@ export type MessageQuoteSelectionOptions = {
 
 /** The marker a message body carries when its words can be quoted. */
 export const MESSAGE_QUOTE_SOURCE_ATTRIBUTE = "data-happy-quote-source";
+
+/**
+ * Quotes the selected passage straight into its reply editor: Command-Shift-.
+ * on macOS, Control-Shift-. elsewhere. Matched by the physical key, because
+ * Shift turns the period into another character on most layouts.
+ */
+export const MESSAGE_QUOTE_SHORTCUT = {
+    aria: `${commandModifier}+Shift+.`,
+    caps: commandModifier === "Meta" ? "⇧⌘." : "Ctrl+Shift+.",
+} as const;
+
+function quoteShortcutMatches(event: KeyboardEvent): boolean {
+    if (event.defaultPrevented || event.isComposing || event.repeat) return false;
+    if (!commandModifierHeld(event, commandModifier) || !event.shiftKey || event.altKey)
+        return false;
+    return event.code === "Period" || event.key === "." || event.key === ">";
+}
 
 /** The highlight that keeps a quoted passage marked while its reply is written. */
 const QUOTE_HIGHLIGHT = "happy-quote-selection";
@@ -129,12 +150,29 @@ export function MessageQuoteSelection(
             if (event.shiftKey || event.key === "Shift" || event.key.startsWith("Arrow"))
                 stage(event);
         };
+        // The chord skips the Quote control and opens the reply editor at once.
+        // It answers only a selection inside one of this transcript's message
+        // bodies; anywhere else the keys are left alone.
+        const shortcut = (event: KeyboardEvent) => {
+            if (!quoteShortcutMatches(event)) return;
+            const next = selectionStage(root);
+            if (!next) return;
+            event.preventDefault();
+            const phase = props.quoteRefusal?.() === undefined ? "reply" : "pill";
+            setStaged((current) => {
+                if (current?.phase === "reply" && replyDirty.current) return current;
+                if (phase === "reply") replyDirty.current = false;
+                return { ...next, phase };
+            });
+        };
         root.addEventListener("pointerup", stage);
+        document.addEventListener("keydown", shortcut);
         root.addEventListener("keyup", keyed);
         root.addEventListener("scroll", scrolled, true);
         document.addEventListener("selectionchange", cleared);
         return () => {
             root.removeEventListener("pointerup", stage);
+            document.removeEventListener("keydown", shortcut);
             root.removeEventListener("keyup", keyed);
             root.removeEventListener("scroll", scrolled, true);
             document.removeEventListener("selectionchange", cleared);
@@ -158,6 +196,7 @@ export function MessageQuoteSelection(
                 <WindowOverlay>
                     <button
                         aria-disabled={full ? "true" : undefined}
+                        aria-keyshortcuts={full ? undefined : MESSAGE_QUOTE_SHORTCUT.aria}
                         className="happy-quote-pill"
                         data-happy-desktop-ui="quote-pill"
                         data-happy-quote-overlay=""
@@ -174,7 +213,7 @@ export function MessageQuoteSelection(
                             quoteOverlayPlace(node, staged.anchor, "above");
                             return escapeLayerRegister(node, "menu", dismiss);
                         }}
-                        title={refusal}
+                        title={refusal ?? `Quote and reply (${MESSAGE_QUOTE_SHORTCUT.caps})`}
                         type="button"
                     >
                         <Octicon name="quote" size={14} />
@@ -208,7 +247,10 @@ export function MessageQuoteSelection(
                 onSubmit={(comment) => {
                     // A draft being sent takes nothing; the reply waits here.
                     if (props.quoteRefusal?.() !== undefined) return;
+                    const id = `quote:${crypto.randomUUID()}`;
+                    quoteSourceRegister(id, staged.range);
                     props.onQuote?.({
+                        id,
                         text: staged.text,
                         ...(comment.trim().length > 0 ? { comment } : {}),
                         ...(staged.codeBlock ? { codeBlock: true } : {}),

@@ -43,8 +43,11 @@
     appearance: none;
 }
 
+/* The ripple is a translucent tint, so it is laid over the plain surface
+ * rather than in place of it: the pill floats over the transcript, and the
+ * words under it must not show through. */
 .happy-quote-pill:hover {
-    background: var(--surface-ripple);
+    background: linear-gradient(var(--surface-ripple), var(--surface-ripple)), var(--surface);
 }
 
 .happy-quote-pill:focus-visible {
@@ -168,4 +171,15 @@
 
 ::highlight(happy-quote-selection) {
     background-color: color-mix(in srgb, var(--text-link) 24%, transparent);
+}
+
+/* Quotes waiting in the draft keep their passages softly marked in the
+ * transcript; pointing at one in the composer, or editing its reply, marks
+ * its passage brighter (`quoteSources`). */
+::highlight(happy-quote-staged) {
+    background-color: color-mix(in srgb, var(--text-link) 14%, transparent);
+}
+
+::highlight(happy-quote-focus) {
+    background-color: color-mix(in srgb, var(--text-link) 30%, transparent);
 }

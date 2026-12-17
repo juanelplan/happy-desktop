@@ -17,6 +17,12 @@ import { surfaceTypeIcon, surfaceTypeLabel } from "./pages/surfaces/surfacePrese
 import { reviewCommentPlace } from "./ReviewComment";
 import type { QuoteAnchor } from "./quoteOverlayPlacement";
 import { QuoteReplyPopover } from "./QuoteReplyPopover";
+import {
+    quoteSourceFocus,
+    quoteSourceReveal,
+    quoteSourcesStage,
+    quoteSourceWhere,
+} from "./quoteSources";
 import { WindowOverlay } from "./WindowOverlay";
 
 export type ConversationDockProps = {
@@ -244,6 +250,8 @@ export function ConversationDock(props: ConversationDockProps) {
     const [quoteEditing, setQuoteEditing] = useState<{
         readonly quoteId: string;
         readonly anchor: QuoteAnchor;
+        /** Where its passage was when the editor opened, if out of view. */
+        readonly away?: "above" | "below";
     } | null>(null);
     // Open from a click on the disabled composer until the pointer leaves the dock.
     const [noteOpen, setNoteOpen] = useState(false);
@@ -324,6 +332,10 @@ export function ConversationDock(props: ConversationDockProps) {
               .flatMap((item) => (item.kind === "quotes" ? (item.quotes ?? []) : []))
               .find((quote) => quote.id === quoteEditing?.quoteId)
         : undefined;
+    const quoteIdsKey = attachmentPreviews
+        .flatMap((item) => (item.kind === "quotes" ? (item.quotes ?? []) : []))
+        .map((quote) => quote.id)
+        .join(" ");
     const mediaOverlay = previewAttachment ? (
         <ModalOverlay onDismiss={() => setPreview(null)} placement="fill">
             <Lightbox
@@ -462,8 +474,16 @@ export function ConversationDock(props: ConversationDockProps) {
                     quoteLayout={props.composerQuoteLayout ?? "chip"}
                     {...(quoteEditEnabled
                         ? {
-                              onQuoteEdit: (quoteId: string, anchor: QuoteAnchor) =>
-                                  setQuoteEditing({ quoteId, anchor }),
+                              onQuoteEdit: (quoteId: string, anchor: QuoteAnchor) => {
+                                  const where = quoteSourceWhere(quoteId);
+                                  setQuoteEditing({
+                                      quoteId,
+                                      anchor,
+                                      ...(where === "above" || where === "below"
+                                          ? { away: where }
+                                          : {}),
+                                  });
+                              },
                           }
                         : {})}
                     {...(!props.disabled && props.onComposerQuoteRemove
@@ -479,6 +499,12 @@ export function ConversationDock(props: ConversationDockProps) {
                 />
                 {/* Inside the column, so where there is no overlay lane to hang
                     it on its fixed box is not stretched as the column's rows are. */}
+                {/* The passages of the quotes waiting here stay marked in the
+                    transcript until they are sent or removed. */}
+                <span
+                    hidden
+                    ref={() => quoteSourcesStage(quoteIdsKey.split(" ").filter(Boolean))}
+                />
                 {editedQuote && quoteEditing ? (
                     <QuoteReplyPopover
                         anchor={quoteEditing.anchor}
@@ -500,7 +526,28 @@ export function ConversationDock(props: ConversationDockProps) {
                                   },
                               }
                             : {})}
+                        {...(quoteEditing.away
+                            ? {
+                                  onReveal: () => {
+                                      quoteSourceReveal(editedQuote.id);
+                                      setQuoteEditing({
+                                          quoteId: quoteEditing.quoteId,
+                                          anchor: quoteEditing.anchor,
+                                      });
+                                  },
+                                  revealSide: quoteEditing.away,
+                              }
+                            : {})}
                         side="above"
+                    />
+                ) : null}
+                {editedQuote ? (
+                    <span
+                        hidden
+                        ref={() => {
+                            quoteSourceFocus("editor", editedQuote.id);
+                            return () => quoteSourceFocus("editor", undefined);
+                        }}
                     />
                 ) : null}
             </div>

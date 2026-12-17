@@ -206,9 +206,11 @@ export {
     type ComposerAttachmentQuote,
     type ComposerQuoteLayout,
 } from "./ComposerAttachmentPreviews";
+export { ComposerQuotePills, type ComposerQuotePillsProps } from "./ComposerQuotePills";
 export { ComposerQuoteRows, type ComposerQuoteRowsProps } from "./ComposerQuoteRows";
 export {
     MESSAGE_QUOTE_SOURCE_ATTRIBUTE,
+    MESSAGE_QUOTE_SHORTCUT,
     MessageQuoteSelection,
     type MessageQuoteCapture,
     type MessageQuoteSelectionOptions,

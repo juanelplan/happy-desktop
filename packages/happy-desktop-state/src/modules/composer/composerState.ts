@@ -98,9 +98,6 @@ export interface ComposerMessageQuote {
     readonly language?: string;
 }
 
-/** What a selection hands the draft; the draft mints the quote's id. */
-export type ComposerMessageQuoteCapture = Omit<ComposerMessageQuote, "id">;
-
 /**
  * A passage as a quote carries it: line endings normalized, outer whitespace
  * dropped, and anything past `COMPOSER_QUOTE_MAX_LENGTH` cut at the last word

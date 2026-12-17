@@ -1,5 +1,9 @@
 .happy-composer-attachments,
-.happy-composer-attachments * {
+.happy-composer-attachments *,
+.happy-composer-quote-pills,
+.happy-composer-quote-pills *,
+.happy-composer-quote-preview,
+.happy-composer-quote-preview * {
     box-sizing: border-box;
 }
 
@@ -39,12 +43,13 @@
     border-radius: var(--happy-radius-pill);
 }
 
+/* The label ends where the close's disc leaves the same 6px it has above it. */
 .happy-composer-attachments__comments {
     display: flex;
     align-items: center;
     gap: 6px;
     min-width: 0;
-    padding-right: 14px;
+    padding-right: 20px;
     color: var(--text);
 }
 
@@ -88,7 +93,6 @@
     transform: translateY(3px);
 }
 
-.happy-composer-attachments__item[data-kind="quote"]:hover .happy-composer-attachments__notes,
 .happy-composer-attachments__item[data-kind="comments"]:hover .happy-composer-attachments__notes,
 .happy-composer-attachments__item[data-kind="comments"]:focus-within
     .happy-composer-attachments__notes {
@@ -155,12 +159,17 @@
 }
 
 /* The pill is short enough that a disc straddling its corner would sit off its
- * end rather than on it, so the close sits inside the pill instead. */
+ * end rather than on it, so the close sits inside the pill instead: centred
+ * on its height, and as far in from its end as from its top and bottom. The
+ * 28px target's 18px disc leaves 6px over and under it in the pill's 30px,
+ * so the target stands 1px in from the end. */
 .happy-composer-attachments__item[data-kind="comments"] .happy-composer-attachment-remove,
 .happy-composer-attachments__item[data-kind="quotes"] .happy-composer-attachment-remove,
 .happy-composer-attachments__item[data-kind="quote"] .happy-composer-attachment-remove {
-    top: 2px;
-    right: -6px;
+    top: 0;
+    right: 1px;
+    bottom: 0;
+    margin-block: auto;
 }
 
 .happy-composer-attachments__media {
@@ -322,9 +331,12 @@
     outline-offset: 1px;
 }
 
-/* One pill per quote shows the start of the passage, never the whole of it. */
-.happy-composer-attachments__quote-excerpt {
+/* One pill per quote, or the chip while it holds one, shows the start of the
+ * passage, never the whole of it. */
+.happy-composer-attachments__quote-excerpt,
+.happy-composer-attachments__comments-label[data-excerpt] {
     max-width: 200px;
+    font-weight: 500;
 }
 
 .happy-composer-attachments__quote-replied {
@@ -358,8 +370,12 @@
         visibility 0s linear 290ms;
 }
 
+/* Up under the pointer, while held by a click (`data-open`), or while the
+ * keyboard is in it. */
 .happy-composer-attachments__item[data-kind="quotes"]:hover .happy-composer-attachments__quote-card,
-.happy-composer-attachments__item[data-kind="quotes"]:focus-within
+.happy-composer-attachments__item[data-kind="quotes"][data-open]
+    .happy-composer-attachments__quote-card,
+.happy-composer-attachments__item[data-kind="quotes"]:has(:focus-visible)
     .happy-composer-attachments__quote-card {
     visibility: visible;
     opacity: 1;
@@ -435,4 +451,74 @@ ol.happy-composer-attachments__note-list {
 /* Under the passage, past the number, as a reply sits under what it answers. */
 .happy-composer-attachments__quote .happy-composer-attachments__quote-comment {
     padding-left: 20px;
+}
+
+.happy-composer-attachments__quote-card:focus {
+    outline: none;
+}
+
+/* One pill per quote, in a strip of its own that wraps and, past three rows,
+ * scrolls: 3 × 32px pills, 2 × 8px gaps, and 2px over and under for the
+ * focus ring. */
+.happy-composer-quote-pills {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: 116px;
+    overflow-y: auto;
+    font-family: var(--happy-font-ui);
+    font-synthesis: none;
+}
+
+.happy-composer-quote-pills__list {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.happy-composer-quote-pills .happy-composer-attachments__item {
+    max-width: 100%;
+}
+
+/* The whole of a pill's passage and reply, over the pill, on the window's
+ * overlay lane (placed by script): the strip scrolls, so nothing hung inside
+ * it could be shown past its edge. */
+.happy-composer-quote-preview {
+    position: fixed;
+    z-index: var(--happy-z-overlay);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: max-content;
+    min-width: 220px;
+    max-width: min(420px, calc(100vw - 16px));
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--modal-border);
+    border-radius: var(--happy-radius-md);
+    box-shadow: 0 2px 8px var(--shadow-color);
+    font-family: var(--happy-font-ui);
+    font-synthesis: none;
+    pointer-events: none;
+    animation: happy-composer-quote-preview-in 90ms ease 180ms both;
+}
+
+/* The reply sits on the passage's text line, past its rule. */
+.happy-composer-quote-preview .happy-composer-attachments__note-text {
+    padding-left: 10px;
+}
+
+@keyframes happy-composer-quote-preview-in {
+    from {
+        opacity: 0;
+        transform: translateY(3px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .happy-composer-quote-preview {
+        animation-duration: 0s;
+    }
 }

@@ -2,6 +2,7 @@ import {
     ComposerAttachmentPreviews,
     type ComposerAttachmentPreview,
 } from "../../src/ComposerAttachmentPreviews";
+import { ComposerQuotePills } from "../../src/ComposerQuotePills";
 import { ComposerQuoteRows } from "../../src/ComposerQuoteRows";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 import { videoClipWide } from "./videoClips";
@@ -135,8 +136,6 @@ const quoteChipOne: readonly ComposerAttachmentPreview[] = [
     { id: "message-quotes", kind: "quotes", name: "1 quote", quotes: [quotes[0]] },
 ];
 
-const quoteBesideFiles: readonly ComposerAttachmentPreview[] = [items[0]!, ...quoteChip];
-
 const noop = () => undefined;
 
 export function ComposerAttachmentPreviewsPage() {
@@ -223,26 +222,22 @@ export function ComposerAttachmentPreviewsPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="option C · one 32px pill per quote · excerpt ≤ 200px · reply mark · full text under the pointer"
+                detail="option C · one 32px pill per quote · excerpt ≤ 200px · reply mark · full text under the pointer · scrolls past three rows"
                 label="Quotes — one pill each"
                 number="07"
                 stage="surface"
             >
-                <div style={{ display: "flex", paddingTop: "160px" }}>
-                    <ComposerAttachmentPreviews
-                        items={quoteBesideFiles}
-                        onOpen={noop}
-                        onQuoteEdit={noop}
-                        onQuoteRemove={noop}
+                <div style={{ display: "flex", width: "560px" }}>
+                    <ComposerQuotePills
+                        onEdit={noop}
                         onRemove={noop}
-                        quoteLayout="pills"
-                        style={{ width: "560px" }}
+                        quotes={quoteChip.flatMap((item) => item.quotes ?? [])}
                     />
                 </div>
             </Specimen>
             <Specimen
-                detail="option B · 32px rows · 4px gap · “With reply” badge · scrolls past about four rows"
-                label="Quotes — rows in the composer"
+                detail="option B1 · 32px rows · muted passage ~40%, hairline, the reply in full colour · scrolls past three rows"
+                label="Quotes — inline rows"
                 number="08"
                 stage="surface"
             >
@@ -251,6 +246,22 @@ export function ComposerAttachmentPreviewsPage() {
                         onEdit={noop}
                         onRemove={noop}
                         quotes={[...quotes, { id: "q5", text: "A fifth quote scrolls the strip." }]}
+                        variant="inline"
+                    />
+                </div>
+            </Specimen>
+            <Specimen
+                detail="option B2 · 48px card with a reply: 12px passage over 13px reply · 32px row without"
+                label="Quotes — stacked rows"
+                number="09"
+                stage="surface"
+            >
+                <div style={{ display: "flex", width: "520px" }}>
+                    <ComposerQuoteRows
+                        onEdit={noop}
+                        onRemove={noop}
+                        quotes={quotes}
+                        variant="stacked"
                     />
                 </div>
             </Specimen>

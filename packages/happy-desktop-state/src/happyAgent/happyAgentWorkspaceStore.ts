@@ -63,7 +63,7 @@ import {
     composerStoreCreate,
     type ComposerAttachment,
     type ComposerCommand,
-    type ComposerMessageQuoteCapture,
+    type ComposerMessageQuote,
     type ComposerReviewComment,
     type ComposerSnapshot,
     type ComposerSource,
@@ -2238,9 +2238,10 @@ export interface HappyAgentWorkspaceStore {
     /**
      * Quotes a passage of the transcript into the addressed draft, with the
      * reader's reply to it. Quotes are kept with the draft they wait in, and
-     * across a reload, until the message carrying them is sent.
+     * across a reload, until the message carrying them is sent. The id is the
+     * caller's, so the window that drew the passage can find it again by it.
      */
-    composerQuoteAdd(quote: ComposerMessageQuoteCapture): void;
+    composerQuoteAdd(quote: ComposerMessageQuote): void;
     /** Rewrites the reply to one quote in the addressed draft. */
     composerQuoteCommentUpdate(quoteId: string, comment: string): void;
     /** Drops one quote from the addressed draft. */
@@ -10476,12 +10477,7 @@ export function happyAgentWorkspaceStoreCreate(
             const target = groupComposer ?? composer;
             if (target) attachmentRemoveFrom(target, attachmentId);
         },
-        composerQuoteAdd(quote) {
-            // Unique past a reload too, where the draft's earlier quotes come back.
-            (groupComposer ?? composer)
-                ?.getState()
-                .quoteAdd({ ...quote, id: `quote:${crypto.randomUUID()}` });
-        },
+        composerQuoteAdd: (quote) => (groupComposer ?? composer)?.getState().quoteAdd(quote),
         composerQuoteCommentUpdate: (quoteId, comment) =>
             (groupComposer ?? composer)?.getState().quoteCommentUpdate(quoteId, comment),
         composerQuoteRemove: (quoteId) =>

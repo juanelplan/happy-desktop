@@ -1,3 +1,4 @@
+import { ComposerQuotePills } from "./ComposerQuotePills";
 import { ComposerQuoteRows } from "./ComposerQuoteRows";
 import {
     createContext,
@@ -1417,17 +1418,19 @@ export function Composer(props: ComposerProps) {
             value={draft.text}
         />
     );
-    // Quotes drawn as rows leave the attachment strip for a strip of their own.
-    const quoteRows =
-        props.quoteLayout === "rows"
-            ? (props.attachmentPreviews ?? []).flatMap((item) =>
-                  item.kind === "quotes" ? (item.quotes ?? []) : [],
-              )
-            : [];
-    const stripItems =
-        props.quoteLayout === "rows"
-            ? (props.attachmentPreviews ?? []).filter((item) => item.kind !== "quotes")
-            : (props.attachmentPreviews ?? []);
+    // Quotes drawn as rows or pills leave the attachment strip for a strip of
+    // their own. As one chip they close the strip, after the files and images,
+    // so a second quote changing the chip never moves a thumbnail.
+    const quoteLayout = props.quoteLayout ?? "chip";
+    const previews = props.attachmentPreviews ?? [];
+    const quoteStrip =
+        quoteLayout === "chip"
+            ? []
+            : previews.flatMap((item) => (item.kind === "quotes" ? (item.quotes ?? []) : []));
+    const stripItems = [
+        ...previews.filter((item) => item.kind !== "quotes"),
+        ...(quoteLayout === "chip" ? previews.filter((item) => item.kind === "quotes") : []),
+    ];
     return (
         <div
             className={["happy-composer", props.className].filter(Boolean).join(" ")}
@@ -1460,17 +1463,27 @@ export function Composer(props: ComposerProps) {
             ref={composerEl}
         >
             <div className="happy-composer__surface" data-happy-desktop-ui="composer-surface">
-                {quoteRows.length > 0 ? (
+                {quoteStrip.length > 0 ? (
                     <div
                         className="happy-composer__attachments"
-                        data-happy-desktop-ui="composer-quote-rows-slot"
+                        data-happy-desktop-ui="composer-quote-strip"
                     >
-                        <ComposerQuoteRows
-                            onEdit={props.onQuoteEdit}
-                            onRemove={props.onQuoteRemove}
-                            quotes={quoteRows}
-                            readOnly={busy}
-                        />
+                        {quoteLayout === "pills" ? (
+                            <ComposerQuotePills
+                                onEdit={props.onQuoteEdit}
+                                onRemove={props.onQuoteRemove}
+                                quotes={quoteStrip}
+                                readOnly={busy}
+                            />
+                        ) : (
+                            <ComposerQuoteRows
+                                onEdit={props.onQuoteEdit}
+                                onRemove={props.onQuoteRemove}
+                                quotes={quoteStrip}
+                                readOnly={busy}
+                                variant={quoteLayout === "stacked" ? "stacked" : "inline"}
+                            />
+                        )}
                     </div>
                 ) : null}
                 {stripItems.length > 0 ? (
@@ -1485,7 +1498,6 @@ export function Composer(props: ComposerProps) {
                             onQuoteRemove={props.onQuoteRemove}
                             onRemove={props.onContextRemove}
                             onRetry={props.onAttachmentRetry}
-                            quoteLayout={props.quoteLayout}
                             readOnly={busy || !props.onContextRemove}
                         />
                     </div>

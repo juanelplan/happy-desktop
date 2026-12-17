@@ -3,15 +3,21 @@ import {
     composerQuoteRefusal,
     composerStoreCreate,
     happyAgentQuotesTextAppend,
+    type ComposerAttachment,
     type ComposerStore,
 } from "happy-desktop-state";
 import { AgentTraceRow } from "../../src/AgentTraceRow";
 import type { ComposerQuoteLayout } from "../../src/ComposerAttachmentPreviews";
-import { ConversationDock } from "../../src/ConversationDock";
+import { ComposerModelControl } from "../../src/ComposerModelControl";
+import { ComposerFooterBar, ConversationDock } from "../../src/ConversationDock";
+import { HappyAgentSessionControls } from "../../src/HappyAgentSessionControls";
+import { happyAgentComposerModelControlProps } from "../../src/happyAgentComposerModelControl";
 import { Message } from "../../src/Message";
-import { MessageQuoteSelection } from "../../src/MessageQuoteSelection";
+import { MESSAGE_QUOTE_SHORTCUT, MessageQuoteSelection } from "../../src/MessageQuoteSelection";
 import { SegmentedControl } from "../../src/SegmentedControl";
+import { Switch } from "../../src/Switch";
 import { ComponentPage, Specimen } from "../kit";
+import { happyAgentMenus } from "./happyAgentChatFixtures";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-405";
@@ -25,9 +31,14 @@ const agentAnswer = `The quote flow has three parts, and only the last one diffe
 The serializer is one pure function on the shared send path:
 
 \`\`\`ts
-export function happyAgentQuotesTextAppend(text: string, attachments: readonly ComposerAttachment[]) {
-    const blocks = quotes.map((quote) => quoteBlock(quote));
-    return text.trim().length === 0 ? blocks.join("\\n\\n") : \`\${blocks.join("\\n\\n")}\\n\\n\${text}\`;
+function quotesAppend(
+    text: string,
+    quotes: readonly Quote[],
+) {
+    const out = quotes.map(quoteBlock);
+    return [...out, text]
+        .filter(Boolean)
+        .join("\\n\\n");
 }
 \`\`\`
 
@@ -39,6 +50,56 @@ const followUp = `Two things to check before this ships:
 - Long replies should grow the editor to about seven lines and then scroll inside it, with the button still on the last line.`;
 
 const STORE_ID = "blueprint-quote-reply";
+
+const noop = () => undefined;
+
+/** The pane widths the layouts are judged at: a full chat, and a split pane or small window. */
+const PANE_WIDTHS = { wide: 720, narrow: 420 } as const;
+
+/** A window drawn in vector, so the sample needs no raster image of its own. */
+const SAMPLE_IMAGE_URL = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120"><rect width="160" height="120" fill="#dfe9f3"/><rect x="12" y="14" width="136" height="92" rx="8" fill="#ffffff"/><rect x="12" y="14" width="136" height="16" rx="8" fill="#2baccc"/><rect x="24" y="42" width="72" height="8" rx="4" fill="#c9d3dd"/><rect x="24" y="58" width="104" height="8" rx="4" fill="#c9d3dd"/><rect x="24" y="74" width="88" height="8" rx="4" fill="#c9d3dd"/></svg>`,
+)}`;
+
+const SAMPLE_ATTACHMENTS: readonly ComposerAttachment[] = [
+    {
+        kind: "inlineImage",
+        id: "sample:image",
+        name: "composer-before.svg",
+        size: 2140,
+        mediaType: "image/svg+xml",
+        file: new File([""], "composer-before.svg", { type: "image/svg+xml" }),
+        previewUrl: SAMPLE_IMAGE_URL,
+    },
+    {
+        kind: "workspaceFile",
+        id: "sample:pdf",
+        name: "quote-reply-spec.pdf",
+        size: 184_320,
+        mediaType: "application/pdf",
+        file: new File([""], "quote-reply-spec.pdf", { type: "application/pdf" }),
+    },
+    {
+        kind: "reviewComments",
+        id: "sample:review",
+        comments: [
+            {
+                path: "packages/happy-desktop-ui/src/ComposerQuoteRows.tsx",
+                lineNumber: 42,
+                side: "additions",
+                text: "Keep the reply in the primary colour.",
+                stale: false,
+            },
+            {
+                path: "packages/happy-desktop-ui/src/styles/quote-reply.css",
+                lineNumber: 47,
+                side: "additions",
+                text: "This hover must be opaque.",
+                stale: false,
+            },
+        ],
+    },
+];
 
 function storeCreate(): ComposerStore {
     let store: ComposerStore | undefined = undefined;
@@ -61,26 +122,33 @@ function storeCreate(): ComposerStore {
 /**
  * The quote flow end to end against a real composer store: select a passage
  * in the transcript, take the Quote pill, reply, and see the quote wait in the
- * composer in one of the three layouts, beside the exact Markdown a send would
+ * composer in one of the four layouts, beside the exact Markdown a send would
  * carry.
  */
 export function QuoteReplyPage() {
     const [store] = useState(storeCreate);
     const [layout, setLayout] = useState<ComposerQuoteLayout>("chip");
+    const [paneWidth, setPaneWidth] = useState<keyof typeof PANE_WIDTHS>("wide");
     const [transcript, setTranscript] = useState<HTMLElement | null>(null);
     const [sent, setSent] = useState<string | undefined>(undefined);
     const composer = useSyncExternalStore(store.subscribe, store.getState, store.getState);
     const markdown = happyAgentQuotesTextAppend(composer.text, composer.attachments);
+    const samples = composer.attachments.some((item) => item.id === SAMPLE_ATTACHMENTS[0]!.id);
+    const samplesToggle = (on: boolean) => {
+        for (const attachment of SAMPLE_ATTACHMENTS)
+            if (on) store.getState().attachmentAdd(attachment);
+            else store.getState().attachmentRemove(attachment.id);
+    };
     return (
         <ComponentPage
             contract="Surface store"
             number={componentNumber}
-            summary="Quote a passage of a message with an optional reply: select inside one message body, take the Quote pill, reply in the compact editor, and send the quotes as Markdown blockquotes. Three composer layouts share one state model and one serializer."
+            summary="Quote a passage of a message with an optional reply: select inside one message body, take the Quote pill (or press the shortcut), reply in the compact editor, and send the quotes as Markdown blockquotes. Four composer layouts share one state model and one serializer; waiting quotes stay marked in the transcript."
             title="Quote reply"
             width={1240}
         >
             <Specimen
-                detail="select text in a message · Quote · Enter sends the reply, Shift+Enter breaks lines · tool calls and cross-message selections are ignored"
+                detail={`select text in a message · Quote or ${MESSAGE_QUOTE_SHORTCUT.caps} · Enter sends the reply, Shift+Enter breaks lines · tool calls and cross-message selections are ignored`}
                 label="Interactive"
                 number="01"
                 stage="app"
@@ -90,18 +158,22 @@ export function QuoteReplyPage() {
                         ref={setTranscript}
                         style={{
                             display: "flex",
+                            flex: "none",
                             flexDirection: "column",
-                            width: "720px",
+                            width: `${String(PANE_WIDTHS[paneWidth])}px`,
                             height: "760px",
+                            overflow: "hidden",
                             background: "var(--surface)",
                             border: "1px solid var(--divider)",
                             borderRadius: "var(--happy-radius-md)",
                         }}
                     >
                         <div
+                            // The transcript takes what the dock leaves: sized from
+                            // nothing, so the dock keeps its own height.
                             style={{
                                 display: "flex",
-                                flex: "1 1 auto",
+                                flex: "1 1 0",
                                 flexDirection: "column",
                                 minHeight: 0,
                                 overflowY: "auto",
@@ -149,6 +221,34 @@ export function QuoteReplyPage() {
                         </div>
                         <ConversationDock
                             composer={composer}
+                            {...(samples
+                                ? {
+                                      composerControls: (
+                                          <ComposerModelControl
+                                              {...happyAgentComposerModelControlProps(
+                                                  happyAgentMenus,
+                                                  { onEffortChange: noop, onModelChange: noop },
+                                              )}
+                                          />
+                                      ),
+                                      composerFooterControl: (
+                                          <ComposerFooterBar
+                                              leading={
+                                                  <HappyAgentSessionControls
+                                                      fields={["permission", "tier"]}
+                                                      menuPlacement="above"
+                                                      menus={happyAgentMenus}
+                                                      onEffortChange={noop}
+                                                      onModelChange={noop}
+                                                      onPermissionModeChange={noop}
+                                                      onServiceTierChange={noop}
+                                                      variant="ghost"
+                                                  />
+                                              }
+                                          />
+                                      ),
+                                  }
+                                : {})}
                             composerQuoteLayout={layout}
                             onComposerAttachmentRemove={(id) =>
                                 store.getState().attachmentRemove(id)
@@ -165,12 +265,7 @@ export function QuoteReplyPage() {
                         />
                     </div>
                     <MessageQuoteSelection
-                        onQuote={(capture) =>
-                            store.getState().quoteAdd({
-                                ...capture,
-                                id: `quote:${crypto.randomUUID()}`,
-                            })
-                        }
+                        onQuote={(capture) => store.getState().quoteAdd(capture)}
                         quoteRefusal={() => composerQuoteRefusal(store.getState())}
                         root={transcript}
                     />
@@ -188,11 +283,32 @@ export function QuoteReplyPage() {
                             onChange={(value) => setLayout(value as ComposerQuoteLayout)}
                             segments={[
                                 { value: "chip", label: "A · One chip" },
-                                { value: "rows", label: "B · Rows" },
+                                { value: "inline", label: "B1 · Inline" },
+                                { value: "stacked", label: "B2 · Stacked" },
                                 { value: "pills", label: "C · Pills" },
                             ]}
                             value={layout}
                         />
+                        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                            <SegmentedControl
+                                aria-label="Pane width"
+                                onChange={(value) =>
+                                    setPaneWidth(value as keyof typeof PANE_WIDTHS)
+                                }
+                                segments={[
+                                    { value: "wide", label: "Wide · 720" },
+                                    { value: "narrow", label: "Narrow · 420" },
+                                ]}
+                                size="small"
+                                value={paneWidth}
+                            />
+                            <Switch
+                                checked={samples}
+                                label="Sample attachments"
+                                onChange={samplesToggle}
+                                size="small"
+                            />
+                        </div>
                         <MarkdownPane label="Would send" text={markdown} />
                         {sent === undefined ? null : <MarkdownPane label="Last sent" text={sent} />}
                     </div>

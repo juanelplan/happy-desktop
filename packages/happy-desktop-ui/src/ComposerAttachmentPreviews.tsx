@@ -1,6 +1,12 @@
-import { Fragment, useRef, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { Button } from "./Button";
 import { ComposerAttachmentRemoveButton } from "./ComposerAttachmentRemoveButton";
+import {
+    ComposerQuoteSourceButton,
+    composerQuoteSourceHover,
+    type ComposerQuoteSourceAway,
+} from "./ComposerQuoteSource";
+import { escapeLayerRegister } from "./escapeLayers";
 import { FilePathLabel } from "./FilePathLabel";
 import { Icon } from "./Icon";
 import type { ImageViewerLoadedImage } from "./ImageViewer";
@@ -30,12 +36,14 @@ export type ComposerAttachmentQuote = {
 };
 
 /**
- * How a draft's quotes are drawn: `chip`, one pill saying how many with the
- * quotes listed under it; `pills`, one pill per quote; `rows`, a strip of
- * quote rows at the top of the composer (drawn by `ComposerQuoteRows`, so the
- * attachment strip leaves the quotes out).
+ * How a draft's quotes are drawn. `chip` is one pill after the other
+ * attachments: the start of the passage while there is one quote, how many
+ * once there are more, with the quotes listed over it. `inline` and `stacked`
+ * are a strip of rows at the top of the composer (`ComposerQuoteRows`), and
+ * `pills` one pill per quote in a strip of their own (`ComposerQuotePills`);
+ * those leave the attachment strip without its quotes.
  */
-export type ComposerQuoteLayout = "chip" | "pills" | "rows";
+export type ComposerQuoteLayout = "chip" | "inline" | "stacked" | "pills";
 
 export type ComposerAttachmentPreview = {
     detail?: string;
@@ -63,8 +71,6 @@ export type ComposerAttachmentPreviewsProps = {
     /** Opens image or video media in the draft's full-window viewer. */
     onOpen?: (id: string, loadedImage?: ImageViewerLoadedImage) => void;
     onRemove?: (id: string) => void;
-    /** How quotes are drawn; `chip` when absent. */
-    quoteLayout?: ComposerQuoteLayout;
     /** Opens the reply editor for one quote, beside the control that asked. */
     onQuoteEdit?: (quoteId: string, anchor: QuoteAnchor) => void;
     /** Drops one quote, leaving the rest. */
@@ -83,7 +89,6 @@ export type ComposerAttachmentPreviewsProps = {
  */
 export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProps) {
     const images = useRef(new Map<string, HTMLImageElement>());
-    const layout = props.quoteLayout ?? "chip";
     return (
         <div
             className={["happy-composer-attachments", props.className].filter(Boolean).join(" ")}
@@ -92,19 +97,14 @@ export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProp
             style={props.style}
         >
             {props.items.map((item) =>
-                item.kind === "quotes" && layout !== "chip" ? (
-                    <Fragment key={item.id}>
-                        {layout === "pills"
-                            ? (item.quotes ?? []).map((quote) => (
-                                  <ComposerQuotePill
-                                      key={quote.id}
-                                      onEdit={props.readOnly ? undefined : props.onQuoteEdit}
-                                      onRemove={props.readOnly ? undefined : props.onQuoteRemove}
-                                      quote={quote}
-                                  />
-                              ))
-                            : null}
-                    </Fragment>
+                item.kind === "quotes" ? (
+                    <ComposerQuotesChip
+                        item={item}
+                        key={item.id}
+                        onEdit={props.readOnly ? undefined : props.onQuoteEdit}
+                        onQuoteRemove={props.readOnly ? undefined : props.onQuoteRemove}
+                        onRemove={props.readOnly ? undefined : props.onRemove}
+                    />
                 ) : (
                     <div
                         aria-label={item.detail ? `${item.name}, ${item.detail}` : item.name}
@@ -116,28 +116,14 @@ export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProp
                         // A chip that shows its notes under the pointer has no use
                         // for a native bubble arriving over them a moment later.
                         title={
-                            item.kind === "comments" || item.kind === "quotes"
+                            item.kind === "comments"
                                 ? undefined
                                 : item.detail
                                   ? `${item.name} · ${item.detail}`
                                   : item.name
                         }
                     >
-                        {item.kind === "quotes" ? (
-                            // A button, so a click holds the list open (it is shown
-                            // while focus is inside the chip) as well as hovering.
-                            <button
-                                aria-haspopup="dialog"
-                                className="happy-composer-attachments__comments happy-composer-attachments__quotes-toggle"
-                                data-happy-desktop-ui="composer-attachment-quotes"
-                                type="button"
-                            >
-                                <Octicon name="quote" size={14} />
-                                <span className="happy-composer-attachments__comments-label">
-                                    {item.name}
-                                </span>
-                            </button>
-                        ) : item.kind === "comments" ? (
+                        {item.kind === "comments" ? (
                             <span
                                 className="happy-composer-attachments__comments"
                                 data-happy-desktop-ui="composer-attachment-comments"
@@ -183,73 +169,6 @@ export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProp
                                 </span>
                             </span>
                         )}
-                        {item.kind === "quotes" && item.quotes && item.quotes.length > 0 ? (
-                            <div
-                                aria-label="Quotes"
-                                className="happy-composer-attachments__notes happy-composer-attachments__quote-card"
-                                data-happy-desktop-ui="composer-attachment-quote-list"
-                                role="dialog"
-                            >
-                                <ol className="happy-composer-attachments__note-list">
-                                    {item.quotes.map((quote, index) => (
-                                        <li
-                                            className="happy-composer-attachments__note happy-composer-attachments__quote"
-                                            key={quote.id}
-                                        >
-                                            <div className="happy-composer-attachments__quote-head">
-                                                <span className="happy-composer-attachments__quote-number">
-                                                    {String(index + 1)}
-                                                </span>
-                                                <span
-                                                    className="happy-composer-attachments__quote-text"
-                                                    data-code={quote.codeBlock ? "" : undefined}
-                                                >
-                                                    {quote.text}
-                                                </span>
-                                                {props.readOnly ? null : (
-                                                    <span className="happy-composer-attachments__quote-actions">
-                                                        {props.onQuoteEdit ? (
-                                                            <Button
-                                                                aria-label={`Edit quote ${String(index + 1)}`}
-                                                                icon="edit"
-                                                                iconOnly
-                                                                onClick={(event) =>
-                                                                    props.onQuoteEdit?.(
-                                                                        quote.id,
-                                                                        quoteAnchorOf(
-                                                                            event.currentTarget,
-                                                                        ),
-                                                                    )
-                                                                }
-                                                                size="small"
-                                                                variant="ghost"
-                                                            />
-                                                        ) : null}
-                                                        {props.onQuoteRemove ? (
-                                                            <Button
-                                                                aria-label={`Delete quote ${String(index + 1)}`}
-                                                                icon="trash"
-                                                                iconOnly
-                                                                onClick={() =>
-                                                                    props.onQuoteRemove?.(quote.id)
-                                                                }
-                                                                size="small"
-                                                                variant="ghost"
-                                                            />
-                                                        ) : null}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            {quote.comment ? (
-                                                <div className="happy-composer-attachments__note-text happy-composer-attachments__quote-comment">
-                                                    {quote.comment}
-                                                </div>
-                                            ) : null}
-                                        </li>
-                                    ))}
-                                </ol>
-                            </div>
-                        ) : null}
                         {item.kind === "comments" && item.notes && item.notes.length > 0 ? (
                             <div
                                 className="happy-composer-attachments__notes"
@@ -368,7 +287,7 @@ export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProp
 }
 
 /** Where an editor opened from inside an attachment should float: over its chip. */
-function quoteAnchorOf(element: Element): QuoteAnchor {
+export function composerQuoteAnchorOf(element: Element): QuoteAnchor {
     const rect = (
         element.closest(".happy-composer-attachments__item") ?? element
     ).getBoundingClientRect();
@@ -376,37 +295,85 @@ function quoteAnchorOf(element: Element): QuoteAnchor {
 }
 
 /**
- * One quote as its own pill: the start of the passage, a mark when it carries
- * a reply, and the whole of both under the pointer. Taking the pill opens the
- * reply editor.
+ * The draft's quotes as one chip. While there is one, the chip shows the start
+ * of the passage and a mark when it carries a reply; once there are more, how
+ * many. The quotes are listed over it under the pointer, and a click holds the
+ * list open: then only a click elsewhere, Escape, or the pointer moving away
+ * puts it away, never the list growing shorter under a still pointer as quotes
+ * are deleted from it.
  */
-function ComposerQuotePill(props: {
-    quote: ComposerAttachmentQuote;
+function ComposerQuotesChip(props: {
+    item: ComposerAttachmentPreview;
     onEdit?: (quoteId: string, anchor: QuoteAnchor) => void;
-    onRemove?: (quoteId: string) => void;
+    onQuoteRemove?: (quoteId: string) => void;
+    onRemove?: (id: string) => void;
 }) {
-    const quote = props.quote;
-    const excerpt = quote.text.replace(/\s+/gu, " ");
+    const [held, setHeld] = useState(false);
+    const [away, setAway] = useState<ComposerQuoteSourceAway | undefined>(undefined);
+    const item = props.item;
+    const quotes = item.quotes ?? [];
+    const only = quotes.length === 1 ? quotes[0] : undefined;
+    // Listening only while held: anything that is not a move inside the chip
+    // or its list lets go. The pointer must really have moved, so the list
+    // shrinking away from where it rests is not taken for leaving.
+    const holdRef = (node: HTMLDivElement | null) => {
+        if (!node || !held) return undefined;
+        const document = node.ownerDocument;
+        let last: { x: number; y: number } | undefined = undefined;
+        const release = () => setHeld(false);
+        const pressed = (event: PointerEvent) => {
+            if (!(event.target instanceof Node) || !node.contains(event.target)) release();
+        };
+        const moved = (event: PointerEvent) => {
+            const still = last?.x === event.clientX && last.y === event.clientY;
+            last = { x: event.clientX, y: event.clientY };
+            if (still) return;
+            if (!(event.target instanceof Node) || !node.contains(event.target)) release();
+        };
+        const escape = escapeLayerRegister(node, "menu", release);
+        document.addEventListener("pointerdown", pressed, true);
+        document.addEventListener("pointermove", moved, true);
+        return () => {
+            escape();
+            document.removeEventListener("pointerdown", pressed, true);
+            document.removeEventListener("pointermove", moved, true);
+        };
+    };
     return (
         <div
-            aria-label={`Quote: ${excerpt}`}
+            aria-label={only ? `Quote: ${only.text}` : item.name}
             className="happy-composer-attachments__item"
             data-happy-desktop-ui="composer-attachment"
-            data-kind="quote"
+            data-kind="quotes"
+            data-open={held ? "" : undefined}
+            // Any press inside holds the list, so acting in it never closes it.
+            onPointerDown={() => setHeld(true)}
+            ref={holdRef}
             role="group"
         >
             <button
-                className="happy-composer-attachments__comments happy-composer-attachments__quote-pill"
-                data-happy-desktop-ui="composer-attachment-quote"
-                disabled={!props.onEdit}
-                onClick={(event) => props.onEdit?.(quote.id, quoteAnchorOf(event.currentTarget))}
+                aria-expanded={held}
+                aria-haspopup="dialog"
+                className="happy-composer-attachments__comments happy-composer-attachments__quotes-toggle"
+                data-happy-desktop-ui="composer-attachment-quotes"
+                // The chip itself toggles the hold, by pointer or by key.
+                onClick={(event) => {
+                    if (event.detail === 0) setHeld(!held);
+                }}
+                onPointerDown={(event) => {
+                    event.stopPropagation();
+                    setHeld(!held);
+                }}
                 type="button"
             >
                 <Octicon name="quote" size={14} />
-                <span className="happy-composer-attachments__comments-label happy-composer-attachments__quote-excerpt">
-                    {excerpt}
+                <span
+                    className="happy-composer-attachments__comments-label"
+                    data-excerpt={only ? "" : undefined}
+                >
+                    {only ? only.text.replace(/\s+/gu, " ") : item.name}
                 </span>
-                {quote.comment ? (
+                {only?.comment ? (
                     <span
                         aria-label="With reply"
                         className="happy-composer-attachments__quote-replied"
@@ -416,32 +383,98 @@ function ComposerQuotePill(props: {
                     </span>
                 ) : null}
             </button>
-            <div
-                className="happy-composer-attachments__notes"
-                data-happy-desktop-ui="composer-attachment-quote-preview"
-                role="tooltip"
-            >
-                <div className="happy-composer-attachments__note-list">
-                    <div className="happy-composer-attachments__note">
-                        <div
-                            className="happy-composer-attachments__quote-text"
-                            data-code={quote.codeBlock ? "" : undefined}
-                            data-full=""
-                        >
-                            {quote.text}
-                        </div>
-                        {quote.comment ? (
-                            <div className="happy-composer-attachments__note-text happy-composer-attachments__quote-comment">
-                                {quote.comment}
-                            </div>
-                        ) : null}
-                    </div>
+            {quotes.length > 0 ? (
+                <div
+                    aria-label="Quotes"
+                    className="happy-composer-attachments__notes happy-composer-attachments__quote-card"
+                    data-happy-desktop-ui="composer-attachment-quote-list"
+                    role="dialog"
+                    // Where focus goes when the quote that held it is deleted
+                    // and no other is left to take it.
+                    tabIndex={-1}
+                >
+                    <ol className="happy-composer-attachments__note-list">
+                        {quotes.map((quote, index) => (
+                            <li
+                                className="happy-composer-attachments__note happy-composer-attachments__quote"
+                                data-happy-desktop-ui="composer-attachment-quote"
+                                key={quote.id}
+                                {...composerQuoteSourceHover(quote.id, setAway)}
+                            >
+                                <div className="happy-composer-attachments__quote-head">
+                                    <span className="happy-composer-attachments__quote-number">
+                                        {String(index + 1)}
+                                    </span>
+                                    <span
+                                        className="happy-composer-attachments__quote-text"
+                                        data-code={quote.codeBlock ? "" : undefined}
+                                    >
+                                        {quote.text}
+                                    </span>
+                                    <span className="happy-composer-attachments__quote-actions">
+                                        {away?.quoteId === quote.id ? (
+                                            <ComposerQuoteSourceButton
+                                                away={away}
+                                                onRevealed={() => setAway(undefined)}
+                                            />
+                                        ) : null}
+                                        {props.onEdit ? (
+                                            <Button
+                                                aria-label={`Edit quote ${String(index + 1)}`}
+                                                icon="edit"
+                                                iconOnly
+                                                onClick={(event) => {
+                                                    setHeld(false);
+                                                    props.onEdit?.(
+                                                        quote.id,
+                                                        composerQuoteAnchorOf(event.currentTarget),
+                                                    );
+                                                }}
+                                                size="small"
+                                                variant="ghost"
+                                            />
+                                        ) : null}
+                                        {props.onQuoteRemove ? (
+                                            <Button
+                                                aria-label={`Delete quote ${String(index + 1)}`}
+                                                data-quote-action="delete"
+                                                icon="trash"
+                                                iconOnly
+                                                onClick={(event) => {
+                                                    // Focus stays in the list, on the quote that
+                                                    // takes this one's place, so the list stays up.
+                                                    const row = event.currentTarget.closest("li");
+                                                    const next =
+                                                        row?.nextElementSibling ??
+                                                        row?.previousElementSibling;
+                                                    (
+                                                        next?.querySelector<HTMLElement>(
+                                                            '[data-quote-action="delete"]',
+                                                        ) ??
+                                                        row?.closest<HTMLElement>('[role="dialog"]')
+                                                    )?.focus();
+                                                    props.onQuoteRemove?.(quote.id);
+                                                }}
+                                                size="small"
+                                                variant="ghost"
+                                            />
+                                        ) : null}
+                                    </span>
+                                </div>
+                                {quote.comment ? (
+                                    <div className="happy-composer-attachments__note-text happy-composer-attachments__quote-comment">
+                                        {quote.comment}
+                                    </div>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ol>
                 </div>
-            </div>
+            ) : null}
             {props.onRemove ? (
                 <ComposerAttachmentRemoveButton
-                    name="quote"
-                    onRemove={() => props.onRemove?.(quote.id)}
+                    name={only ? "quote" : item.name}
+                    onRemove={() => props.onRemove?.(item.id)}
                 />
             ) : null}
         </div>

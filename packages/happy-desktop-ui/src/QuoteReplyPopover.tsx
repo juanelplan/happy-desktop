@@ -31,6 +31,10 @@ export type QuoteReplyPopoverProps = {
     onCancel: () => void;
     /** Removes the quote; offered in `edit` mode. */
     onDelete?: () => void;
+    /** Scrolls the transcript to the quoted passage, offered while it is out of view. */
+    onReveal?: () => void;
+    /** Which way the passage is, for `onReveal`'s arrow. */
+    revealSide?: "above" | "below";
     /** Whether the reply differs from what it opened with, as the reader types. */
     onDirtyChange?: (dirty: boolean) => void;
 };
@@ -183,6 +187,16 @@ export function QuoteReplyPopover(props: QuoteReplyPopoverProps) {
                         data-happy-desktop-ui="quote-reply-actions"
                     >
                         <div className="happy-quote-reply__action-group">
+                            {props.onReveal ? (
+                                <Button
+                                    icon={props.revealSide === "below" ? "arrow-down" : "arrow-up"}
+                                    onClick={props.onReveal}
+                                    size="small"
+                                    variant="ghost"
+                                >
+                                    Show in chat
+                                </Button>
+                            ) : null}
                             {props.onDelete ? (
                                 <Button
                                     icon="trash"
