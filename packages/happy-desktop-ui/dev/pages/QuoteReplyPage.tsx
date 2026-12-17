@@ -188,7 +188,7 @@ export function QuoteReplyPage() {
                                 }}
                             >
                                 <Message
-                                    author="Wooty"
+                                    author="You"
                                     body="How would inline quote-reply work in the composer? Keep it small."
                                     bodyFormat="plain"
                                     own
