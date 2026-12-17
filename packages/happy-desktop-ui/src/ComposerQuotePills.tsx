@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { composerQuoteAnchorOf, type ComposerAttachmentQuote } from "./ComposerAttachmentPreviews";
 import { ComposerAttachmentRemoveButton } from "./ComposerAttachmentRemoveButton";
+import {
+    ComposerQuoteSourceButton,
+    composerQuoteSourceHover,
+    type ComposerQuoteSourceAway,
+} from "./ComposerQuoteSource";
 import { quoteOverlayPlace, type QuoteAnchor } from "./quoteOverlayPlacement";
-import { quoteSourceFocus } from "./quoteSources";
 import { Octicon } from "./vectorIcons/VectorIcon";
 import { WindowOverlay } from "./WindowOverlay";
 
@@ -27,6 +31,7 @@ export function ComposerQuotePills(props: ComposerQuotePillsProps) {
         readonly quote: ComposerAttachmentQuote;
         readonly anchor: QuoteAnchor;
     } | null>(null);
+    const [away, setAway] = useState<ComposerQuoteSourceAway | undefined>(undefined);
     const preview =
         pointed === null ? undefined : props.quotes.find((quote) => quote.id === pointed.quote.id);
     return (
@@ -41,6 +46,7 @@ export function ComposerQuotePills(props: ComposerQuotePillsProps) {
             <div className="happy-composer-quote-pills__list" role="list">
                 {props.quotes.map((quote) => {
                     const excerpt = quote.text.replace(/\s+/gu, " ");
+                    const hover = composerQuoteSourceHover(quote.id, setAway);
                     return (
                         <div
                             aria-label={`Quote: ${excerpt}`}
@@ -48,15 +54,16 @@ export function ComposerQuotePills(props: ComposerQuotePillsProps) {
                             data-happy-desktop-ui="composer-attachment"
                             data-kind="quote"
                             key={quote.id}
+                            data-away={away?.quoteId === quote.id ? "" : undefined}
                             onPointerEnter={(event) => {
-                                quoteSourceFocus("pointer", quote.id);
+                                hover.onPointerEnter();
                                 setPointed({
                                     quote,
                                     anchor: composerQuoteAnchorOf(event.currentTarget),
                                 });
                             }}
                             onPointerLeave={() => {
-                                quoteSourceFocus("pointer", undefined);
+                                hover.onPointerLeave();
                                 setPointed(null);
                             }}
                             role="listitem"
@@ -74,7 +81,9 @@ export function ComposerQuotePills(props: ComposerQuotePillsProps) {
                                 }}
                                 type="button"
                             >
-                                <Octicon name="quote" size={14} />
+                                <span className="happy-composer-attachments__quote-glyph">
+                                    <Octicon name="quote" size={14} />
+                                </span>
                                 <span className="happy-composer-attachments__comments-label happy-composer-attachments__quote-excerpt">
                                     {excerpt}
                                 </span>
@@ -88,6 +97,14 @@ export function ComposerQuotePills(props: ComposerQuotePillsProps) {
                                     </span>
                                 ) : null}
                             </button>
+                            {/* Over the pill's own glyph, so offering it widens nothing. */}
+                            {away?.quoteId === quote.id ? (
+                                <ComposerQuoteSourceButton
+                                    away={away}
+                                    className="happy-composer-attachments__quote-source"
+                                    onRevealed={() => setAway(undefined)}
+                                />
+                            ) : null}
                             {props.readOnly || !props.onRemove ? null : (
                                 <ComposerAttachmentRemoveButton
                                     name="quote"

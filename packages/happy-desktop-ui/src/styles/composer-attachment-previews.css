@@ -458,13 +458,13 @@ ol.happy-composer-attachments__note-list {
 }
 
 /* One pill per quote, in a strip of its own that wraps and, past three rows,
- * scrolls: 3 × 32px pills, 2 × 8px gaps, and 2px over and under for the
- * focus ring. */
+ * scrolls, showing the top of the fourth so its cut words say there are more:
+ * 2px for the focus ring, 3 × (32px pill + 8px gap), and 22px of the next. */
 .happy-composer-quote-pills {
     display: flex;
     flex-direction: column;
     width: 100%;
-    max-height: 116px;
+    max-height: 144px;
     overflow-y: auto;
     font-family: var(--happy-font-ui);
     font-synthesis: none;
@@ -480,6 +480,26 @@ ol.happy-composer-attachments__note-list {
 
 .happy-composer-quote-pills .happy-composer-attachments__item {
     max-width: 100%;
+}
+
+.happy-composer-attachments__quote-glyph {
+    display: flex;
+    flex: none;
+}
+
+/* While a pill's passage is scrolled out of view, the way to it takes the
+ * place of the pill's quote glyph: centred on it, the pill keeps its width. */
+.happy-composer-attachments__item[data-away] .happy-composer-attachments__quote-glyph {
+    visibility: hidden;
+}
+
+.happy-composer-attachments__item .happy-composer-attachments__quote-source {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    margin-block: auto;
 }
 
 /* The whole of a pill's passage and reply, over the pill, on the window's

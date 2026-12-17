@@ -54,6 +54,12 @@ const QUOTE_HIGHLIGHT = "happy-quote-selection";
 
 type Staged = {
     readonly phase: "pill" | "reply";
+    /**
+     * Why the draft takes no quote, asked when the selection was staged. It is
+     * read in the event, not in render, where the answer to a getter would be
+     * remembered from the first time it was asked.
+     */
+    readonly refusal?: string;
     readonly anchor: QuoteAnchor;
     readonly text: string;
     readonly codeBlock: boolean;
@@ -131,7 +137,14 @@ export function MessageQuoteSelection(
         const stage = (event: Event) => {
             if (fromOverlay(event)) return;
             const next = selectionStage(root);
-            setStaged((current) => (current?.phase === "reply" ? current : (next ?? null)));
+            const refusal = props.quoteRefusal?.();
+            setStaged((current) =>
+                current?.phase === "reply"
+                    ? current
+                    : next
+                      ? { ...next, ...(refusal === undefined ? {} : { refusal }) }
+                      : null,
+            );
         };
         const cleared = () => {
             const selection = document.getSelection();
@@ -158,11 +171,12 @@ export function MessageQuoteSelection(
             const next = selectionStage(root);
             if (!next) return;
             event.preventDefault();
-            const phase = props.quoteRefusal?.() === undefined ? "reply" : "pill";
+            const refusal = props.quoteRefusal?.();
             setStaged((current) => {
                 if (current?.phase === "reply" && replyDirty.current) return current;
-                if (phase === "reply") replyDirty.current = false;
-                return { ...next, phase };
+                if (refusal !== undefined) return { ...next, phase: "pill", refusal };
+                replyDirty.current = false;
+                return { ...next, phase: "reply" };
             });
         };
         root.addEventListener("pointerup", stage);
@@ -188,7 +202,7 @@ export function MessageQuoteSelection(
     if (!root || staged === null) return listener;
 
     if (staged.phase === "pill") {
-        const refusal = props.quoteRefusal?.();
+        const refusal = staged.refusal;
         const full = refusal !== undefined;
         return (
             <>

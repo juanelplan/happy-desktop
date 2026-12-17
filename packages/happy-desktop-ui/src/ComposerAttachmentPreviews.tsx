@@ -294,6 +294,28 @@ export function composerQuoteAnchorOf(element: Element): QuoteAnchor {
     return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
 }
 
+/** The widest the chip's list of quotes is drawn. */
+const QUOTE_CARD_MAX_WIDTH = 420;
+
+/**
+ * Keeps the chip's list inside the composer it opens over: no wider than the
+ * composer, and moved back from the chip's left edge as far as it would
+ * otherwise run past the composer's right one. Measured when the list is
+ * about to show, as the composer's width is the pane's.
+ */
+function quoteCardFit(item: HTMLElement): void {
+    const card = item.querySelector<HTMLElement>(".happy-composer-attachments__quote-card");
+    const bound = item.closest('[data-happy-desktop-ui="composer"]') ?? item.parentElement;
+    if (!card || !bound) return;
+    const frame = bound.getBoundingClientRect();
+    const chip = item.getBoundingClientRect();
+    card.style.maxWidth = `${String(Math.min(QUOTE_CARD_MAX_WIDTH, frame.width))}px`;
+    card.style.left = "0px";
+    const over = card.getBoundingClientRect().right - frame.right;
+    card.style.left =
+        over > 0 ? `${String(-Math.min(over, Math.max(0, chip.left - frame.left)))}px` : "0px";
+}
+
 /**
  * The draft's quotes as one chip. While there is one, the chip shows the start
  * of the passage and a mark when it carries a reply; once there are more, how
@@ -346,6 +368,8 @@ function ComposerQuotesChip(props: {
             data-happy-desktop-ui="composer-attachment"
             data-kind="quotes"
             data-open={held ? "" : undefined}
+            onFocus={(event) => quoteCardFit(event.currentTarget)}
+            onPointerEnter={(event) => quoteCardFit(event.currentTarget)}
             // Any press inside holds the list, so acting in it never closes it.
             onPointerDown={() => setHeld(true)}
             ref={holdRef}

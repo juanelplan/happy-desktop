@@ -3,16 +3,16 @@
     box-sizing: border-box;
 }
 
-/* Three rows and the edge of a fourth show before the strip scrolls, so the
- * draft under it always keeps its lines however many passages are quoted and
- * the edge says there are more: 3 × 32px rows, 3 × 4px gaps, 2px over the
- * first and 6px of the next; stacked, 3 × 48px. */
+/* Three rows and the top of a fourth show before the strip scrolls, so the
+ * draft under it always keeps its lines however many passages are quoted, and
+ * the fourth row's words, cut through, say there are more: 2px over the first,
+ * 3 × (32px row + 4px gap), and 22px of the next, enough to carry its text. */
 .happy-composer-quote-rows {
     display: flex;
     flex-direction: column;
     width: 100%;
     min-width: 0;
-    max-height: 116px;
+    max-height: 132px;
     overflow-y: auto;
     scrollbar-gutter: stable;
     font-family: var(--happy-font-ui);
@@ -118,7 +118,10 @@
 .happy-composer-quote-rows[data-variant="inline"]
     .happy-composer-quote-rows__row[data-replied]
     .happy-composer-quote-rows__text {
-    flex: 0 1 40%;
+    /* About 40% of the row beside the reply, never so little that the
+       passage is under four words: at the narrowest pane that is 152px. */
+    flex: 0 1 auto;
+    max-width: max(40%, 152px);
 }
 
 .happy-composer-quote-rows[data-variant="inline"] .happy-composer-quote-rows__reply {
@@ -139,8 +142,9 @@
 
 /* Stacked, a quote with a reply takes two lines, the passage small over the
  * reply; one without stays a single line. 6px over and under in 46px. */
+/* 2px, 3 × (48px card + 4px gap), and 22px of the next: its first line. */
 .happy-composer-quote-rows[data-variant="stacked"] {
-    max-height: 164px;
+    max-height: 180px;
 }
 
 .happy-composer-quote-rows[data-variant="stacked"] .happy-composer-quote-rows__row[data-replied] {

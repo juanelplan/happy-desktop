@@ -32,10 +32,12 @@ export function composerQuoteSourceHover(
 /** Scrolls the transcript to a quote's passage, pointing the way it is. */
 export function ComposerQuoteSourceButton(props: {
     away: ComposerQuoteSourceAway;
+    className?: string;
     onRevealed?: () => void;
 }) {
     return (
         <Button
+            className={props.className}
             aria-label="Show the quoted passage"
             data-testid="composer-quote-source"
             icon={props.away.where === "above" ? "arrow-up" : "arrow-down"}
