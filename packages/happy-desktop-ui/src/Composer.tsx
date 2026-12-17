@@ -1,3 +1,4 @@
+import { ComposerQuoteRows } from "./ComposerQuoteRows";
 import {
     createContext,
     use,
@@ -22,6 +23,7 @@ import { Badge } from "./Badge";
 import { Button } from "./Button";
 import {
     ComposerAttachmentPreviews,
+    type ComposerQuoteLayout,
     type ComposerAttachmentPreview,
     type ComposerAttachmentPreviewsProps,
 } from "./ComposerAttachmentPreviews";
@@ -340,6 +342,12 @@ export type ComposerProps = {
     onAttachmentsSelect?: (files: File[], origin: ComposerAttachmentsOrigin) => void;
     /** Opens one of the draft's media previews in the full-window viewer. */
     onAttachmentPreviewOpen?: ComposerAttachmentPreviewsProps["onOpen"];
+    /** How the draft's quotes are drawn; see `ComposerQuoteLayout`. */
+    quoteLayout?: ComposerQuoteLayout;
+    /** Opens the reply editor for one of the draft's quotes. */
+    onQuoteEdit?: ComposerAttachmentPreviewsProps["onQuoteEdit"];
+    /** Drops one of the draft's quotes. */
+    onQuoteRemove?: ComposerAttachmentPreviewsProps["onQuoteRemove"];
     onContextRemove?: (id: string) => void;
     /** Tries a draft attachment that failed again. */
     onAttachmentRetry?: (id: string) => void;
@@ -1409,6 +1417,17 @@ export function Composer(props: ComposerProps) {
             value={draft.text}
         />
     );
+    // Quotes drawn as rows leave the attachment strip for a strip of their own.
+    const quoteRows =
+        props.quoteLayout === "rows"
+            ? (props.attachmentPreviews ?? []).flatMap((item) =>
+                  item.kind === "quotes" ? (item.quotes ?? []) : [],
+              )
+            : [];
+    const stripItems =
+        props.quoteLayout === "rows"
+            ? (props.attachmentPreviews ?? []).filter((item) => item.kind !== "quotes")
+            : (props.attachmentPreviews ?? []);
     return (
         <div
             className={["happy-composer", props.className].filter(Boolean).join(" ")}
@@ -1441,16 +1460,32 @@ export function Composer(props: ComposerProps) {
             ref={composerEl}
         >
             <div className="happy-composer__surface" data-happy-desktop-ui="composer-surface">
-                {(props.attachmentPreviews?.length ?? 0) > 0 ? (
+                {quoteRows.length > 0 ? (
+                    <div
+                        className="happy-composer__attachments"
+                        data-happy-desktop-ui="composer-quote-rows-slot"
+                    >
+                        <ComposerQuoteRows
+                            onEdit={props.onQuoteEdit}
+                            onRemove={props.onQuoteRemove}
+                            quotes={quoteRows}
+                            readOnly={busy}
+                        />
+                    </div>
+                ) : null}
+                {stripItems.length > 0 ? (
                     <div
                         className="happy-composer__attachments"
                         data-happy-desktop-ui="composer-attachment-previews"
                     >
                         <ComposerAttachmentPreviews
-                            items={props.attachmentPreviews ?? []}
+                            items={stripItems}
                             onOpen={props.onAttachmentPreviewOpen}
+                            onQuoteEdit={props.onQuoteEdit}
+                            onQuoteRemove={props.onQuoteRemove}
                             onRemove={props.onContextRemove}
                             onRetry={props.onAttachmentRetry}
+                            quoteLayout={props.quoteLayout}
                             readOnly={busy || !props.onContextRemove}
                         />
                     </div>

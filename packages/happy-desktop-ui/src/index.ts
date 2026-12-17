@@ -203,7 +203,10 @@ export {
     type ComposerAttachmentPreviewKind,
     ComposerAttachmentPreviews,
     type ComposerAttachmentPreviewsProps,
+    type ComposerAttachmentQuote,
+    type ComposerQuoteLayout,
 } from "./ComposerAttachmentPreviews";
+export { ComposerQuoteRows, type ComposerQuoteRowsProps } from "./ComposerQuoteRows";
 export {
     MESSAGE_QUOTE_SOURCE_ATTRIBUTE,
     MessageQuoteSelection,

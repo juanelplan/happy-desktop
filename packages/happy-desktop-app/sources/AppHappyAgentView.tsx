@@ -14839,6 +14839,10 @@ function HappyAgentConversationSurface(props: {
                         onComposerAttachmentRemove={(attachmentId) =>
                             workspace.composerAttachmentRemove(attachmentId)
                         }
+                        onComposerQuoteCommentUpdate={(quoteId, comment) =>
+                            workspace.composerQuoteCommentUpdate(quoteId, comment)
+                        }
+                        onComposerQuoteRemove={(quoteId) => workspace.composerQuoteRemove(quoteId)}
                         onComposerAttachmentsSelect={(files, origin) =>
                             workspace.composerAttachmentsAdd(files, origin)
                         }

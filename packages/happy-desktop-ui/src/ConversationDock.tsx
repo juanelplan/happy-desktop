@@ -9,12 +9,14 @@ import { Button } from "./Button";
 import { commandPickerItems } from "./CommandPicker";
 import { Composer, type ComposerAttachmentsOrigin, type Mentionable } from "./Composer";
 import type { IconName } from "./Icon";
-import type { ComposerAttachmentPreview } from "./ComposerAttachmentPreviews";
+import type { ComposerAttachmentPreview, ComposerQuoteLayout } from "./ComposerAttachmentPreviews";
 import { Lightbox } from "./Lightbox";
 import type { ImageViewerLoadedImage } from "./ImageViewer";
 import { ModalOverlay } from "./ModalOverlay";
 import { surfaceTypeIcon, surfaceTypeLabel } from "./pages/surfaces/surfacePresentation";
 import { reviewCommentPlace } from "./ReviewComment";
+import type { QuoteAnchor } from "./quoteOverlayPlacement";
+import { QuoteReplyPopover } from "./QuoteReplyPopover";
 import { WindowOverlay } from "./WindowOverlay";
 
 export type ConversationDockProps = {
@@ -69,6 +71,12 @@ export type ConversationDockProps = {
     onSubagentsAbort?: () => void;
     onCommandInvoke?: (commandId: string) => void;
     onComposerAttachmentRemove?: (attachmentId: string) => void;
+    /** How the draft's quotes are drawn in the composer; `chip` when absent. */
+    composerQuoteLayout?: ComposerQuoteLayout;
+    /** Rewrites the reply to one of the draft's quotes; without it quotes cannot be edited. */
+    onComposerQuoteCommentUpdate?: (quoteId: string, comment: string) => void;
+    /** Drops one of the draft's quotes. */
+    onComposerQuoteRemove?: (quoteId: string) => void;
     onComposerAttachmentsSelect?: (files: File[], origin: ComposerAttachmentsOrigin) => void;
     onComposerFocusChange?: (focused: boolean) => void;
     onComposerMentionSelect?: (mention: Mentionable) => void;
@@ -121,6 +129,12 @@ function attachmentPreviewsOf(
                     attachment.quotes.length === 1
                         ? "1 quote"
                         : `${String(attachment.quotes.length)} quotes`,
+                quotes: attachment.quotes.map((quote) => ({
+                    id: quote.id,
+                    text: quote.text,
+                    ...(quote.comment ? { comment: quote.comment } : {}),
+                    ...(quote.codeBlock ? { codeBlock: true } : {}),
+                })),
             };
         const mediaType = attachment.mediaType;
         const kind = mediaType.startsWith("image/")
@@ -226,6 +240,11 @@ export function ConversationDock(props: ConversationDockProps) {
         readonly loadedImage?: ImageViewerLoadedImage;
     } | null>(null);
     const previewAttachmentId = preview?.id;
+    // The quote whose reply is being revised, and where its editor floats.
+    const [quoteEditing, setQuoteEditing] = useState<{
+        readonly quoteId: string;
+        readonly anchor: QuoteAnchor;
+    } | null>(null);
     // Open from a click on the disabled composer until the pointer leaves the dock.
     const [noteOpen, setNoteOpen] = useState(false);
     const disabledNote = props.disabled ? props.disabledNote : undefined;
@@ -294,6 +313,13 @@ export function ConversationDock(props: ConversationDockProps) {
     };
     const attachmentRemoveEnabled =
         !props.disabled && props.onComposerAttachmentRemove !== undefined;
+    const quoteEditEnabled = !props.disabled && props.onComposerQuoteCommentUpdate !== undefined;
+    // Gone with its quote: removed, or sent, while its editor was open.
+    const editedQuote = quoteEditEnabled
+        ? attachmentPreviews
+              .flatMap((item) => (item.kind === "quotes" ? (item.quotes ?? []) : []))
+              .find((quote) => quote.id === quoteEditing?.quoteId)
+        : undefined;
     const mediaOverlay = previewAttachment ? (
         <ModalOverlay onDismiss={() => setPreview(null)} placement="fill">
             <Lightbox
@@ -429,6 +455,16 @@ export function ConversationDock(props: ConversationDockProps) {
                     onStop={props.onAbort}
                     onSubagentsStop={props.onSubagentsAbort}
                     onValueChange={props.onComposerValueChange}
+                    quoteLayout={props.composerQuoteLayout ?? "chip"}
+                    {...(quoteEditEnabled
+                        ? {
+                              onQuoteEdit: (quoteId: string, anchor: QuoteAnchor) =>
+                                  setQuoteEditing({ quoteId, anchor }),
+                          }
+                        : {})}
+                    {...(!props.disabled && props.onComposerQuoteRemove
+                        ? { onQuoteRemove: props.onComposerQuoteRemove }
+                        : {})}
                     pending={composer.submission.status === "pending"}
                     placeholder={props.composerPlaceholder ?? "Message the agent…"}
                     running={props.running}
@@ -437,6 +473,32 @@ export function ConversationDock(props: ConversationDockProps) {
                     submitDisabled={props.submitDisabled === true}
                     value={composer.text}
                 />
+                {/* Inside the column, so where there is no overlay lane to hang
+                    it on its fixed box is not stretched as the column's rows are. */}
+                {editedQuote && quoteEditing ? (
+                    <QuoteReplyPopover
+                        anchor={quoteEditing.anchor}
+                        excerpt={editedQuote.text}
+                        initialComment={editedQuote.comment ?? ""}
+                        // A different quote is a different editor, never this one refilled.
+                        key={editedQuote.id}
+                        mode="edit"
+                        onCancel={() => setQuoteEditing(null)}
+                        onSubmit={(comment) => {
+                            setQuoteEditing(null);
+                            props.onComposerQuoteCommentUpdate?.(editedQuote.id, comment);
+                        }}
+                        {...(props.onComposerQuoteRemove
+                            ? {
+                                  onDelete: () => {
+                                      setQuoteEditing(null);
+                                      props.onComposerQuoteRemove?.(editedQuote.id);
+                                  },
+                              }
+                            : {})}
+                        side="above"
+                    />
+                ) : null}
             </div>
             {mediaOverlay ? <WindowOverlay>{mediaOverlay}</WindowOverlay> : null}
         </div>

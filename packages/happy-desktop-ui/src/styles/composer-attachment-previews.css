@@ -31,7 +31,8 @@
  * square: they are one line saying how many are going, sized to their own
  * words. */
 .happy-composer-attachments__item[data-kind="comments"],
-.happy-composer-attachments__item[data-kind="quotes"] {
+.happy-composer-attachments__item[data-kind="quotes"],
+.happy-composer-attachments__item[data-kind="quote"] {
     width: auto;
     height: 32px;
     padding: 0 10px;
@@ -87,6 +88,7 @@
     transform: translateY(3px);
 }
 
+.happy-composer-attachments__item[data-kind="quote"]:hover .happy-composer-attachments__notes,
 .happy-composer-attachments__item[data-kind="comments"]:hover .happy-composer-attachments__notes,
 .happy-composer-attachments__item[data-kind="comments"]:focus-within
     .happy-composer-attachments__notes {
@@ -155,7 +157,8 @@
 /* The pill is short enough that a disc straddling its corner would sit off its
  * end rather than on it, so the close sits inside the pill instead. */
 .happy-composer-attachments__item[data-kind="comments"] .happy-composer-attachment-remove,
-.happy-composer-attachments__item[data-kind="quotes"] .happy-composer-attachment-remove {
+.happy-composer-attachments__item[data-kind="quotes"] .happy-composer-attachment-remove,
+.happy-composer-attachments__item[data-kind="quote"] .happy-composer-attachment-remove {
     top: 2px;
     right: -6px;
 }
@@ -287,4 +290,149 @@
 .happy-composer-attachments__retry:focus-visible {
     outline: 2px solid var(--radio-active);
     outline-offset: -2px;
+}
+
+/* Quotes taken from the transcript. The chip and each quote pill are buttons
+ * dressed as the review-notes pill, so they read as the same kind of thing. */
+.happy-composer-attachments__quotes-toggle,
+.happy-composer-attachments__quote-pill {
+    height: 100%;
+    margin: 0;
+    padding-block: 0;
+    padding-left: 0;
+    background: transparent;
+    border: none;
+    font: inherit;
+    cursor: pointer;
+    appearance: none;
+}
+
+.happy-composer-attachments__quote-pill:disabled {
+    cursor: default;
+}
+
+.happy-composer-attachments__quotes-toggle:focus-visible,
+.happy-composer-attachments__quote-pill:focus-visible {
+    outline: none;
+}
+
+.happy-composer-attachments__item[data-kind="quotes"]:has(:focus-visible),
+.happy-composer-attachments__item[data-kind="quote"]:has(:focus-visible) {
+    outline: 2px solid var(--radio-active);
+    outline-offset: 1px;
+}
+
+/* One pill per quote shows the start of the passage, never the whole of it. */
+.happy-composer-attachments__quote-excerpt {
+    max-width: 200px;
+}
+
+.happy-composer-attachments__quote-replied {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 16px;
+    color: var(--text-secondary);
+}
+
+/* The chip's list is something to act on, unlike the review notes: it takes
+ * the pointer, stays while focus is in the chip (a click holds it open), and
+ * lets the pointer cross the gap to it, with a short grace before it goes. */
+.happy-composer-attachments__item[data-kind="quotes"]::before {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: 8px;
+    content: "";
+}
+
+.happy-composer-attachments__quote-card {
+    visibility: hidden;
+    pointer-events: auto;
+    transition:
+        opacity 90ms ease 200ms,
+        transform 90ms ease 200ms,
+        visibility 0s linear 290ms;
+}
+
+.happy-composer-attachments__item[data-kind="quotes"]:hover .happy-composer-attachments__quote-card,
+.happy-composer-attachments__item[data-kind="quotes"]:focus-within
+    .happy-composer-attachments__quote-card {
+    visibility: visible;
+    opacity: 1;
+    transition:
+        opacity 90ms ease 180ms,
+        transform 90ms ease 180ms,
+        visibility 0s linear 180ms;
+    transform: translateY(0);
+}
+
+ol.happy-composer-attachments__note-list {
+    margin: 0;
+    list-style: none;
+}
+
+.happy-composer-attachments__quote-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+}
+
+.happy-composer-attachments__quote-number {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    width: 12px;
+    padding-top: 5px;
+    color: var(--text-secondary);
+    font-family: var(--happy-font-mono);
+    font-size: 11px;
+    line-height: 18px;
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* The passage is set off the way a blockquote is, and kept to three lines in
+ * the list; the reader's reply under it is what they wrote, read in full. */
+.happy-composer-attachments__quote-text {
+    display: -webkit-box;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-block: 5px;
+    padding-left: 8px;
+    overflow: hidden;
+    border-left: 2px solid var(--divider);
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 18px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+.happy-composer-attachments__quote-text[data-full] {
+    margin-block: 0;
+    -webkit-line-clamp: 8;
+    line-clamp: 8;
+}
+
+.happy-composer-attachments__quote-text[data-code] {
+    font-family: var(--happy-font-mono);
+    font-size: 12px;
+}
+
+.happy-composer-attachments__quote-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+}
+
+/* Under the passage, past the number, as a reply sits under what it answers. */
+.happy-composer-attachments__quote .happy-composer-attachments__quote-comment {
+    padding-left: 20px;
 }
