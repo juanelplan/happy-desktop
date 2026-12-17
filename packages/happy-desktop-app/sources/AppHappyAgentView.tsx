@@ -1,4 +1,5 @@
 import {
+    composerQuoteRefusal,
     type ConversationAttachment,
     type ConversationMediaItem,
     type HappyAgentContextGauge,
@@ -520,6 +521,7 @@ import {
     PEEK_ENABLED,
     PeekLinksContext,
     PeekSheet,
+    type MessageQuoteCapture,
     type PeekLink,
     type PeekLinks,
     type GenUiActionHandler,
@@ -15722,6 +15724,13 @@ function HappyAgentConversationSurface(props: {
                     ),
                 })}
                 inlinePages={inlinePages}
+                {...(composerDisabled
+                    ? {}
+                    : {
+                          onQuote: (capture: MessageQuoteCapture) =>
+                              workspace.composerQuoteAdd(capture),
+                          quoteRefusal: () => composerQuoteRefusal(conversation.composer.get()),
+                      })}
                 emptyContent={props.emptyContent}
                 agentAuthor={conversation.agentAuthor ?? agentAuthor}
                 // An automaton's replies read as bubbles, a paragraph to each.
@@ -15859,6 +15868,10 @@ function HappyAgentConversationSurface(props: {
                         onComposerAttachmentRemove={(attachmentId) =>
                             workspace.composerAttachmentRemove(attachmentId)
                         }
+                        onComposerQuoteCommentUpdate={(quoteId, comment) =>
+                            workspace.composerQuoteCommentUpdate(quoteId, comment)
+                        }
+                        onComposerQuoteRemove={(quoteId) => workspace.composerQuoteRemove(quoteId)}
                         onComposerAttachmentsSelect={(files, origin) =>
                             workspace.composerAttachmentsAdd(files, origin)
                         }

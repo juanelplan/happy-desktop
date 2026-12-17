@@ -70,9 +70,11 @@ import type { ConversationSummary } from "../conversation/conversationSummary.js
 import type { Loadable } from "../conversation/loadable.js";
 import { UserError, type AgentTurnTraceSummary } from "../types.js";
 import {
+    COMPOSER_MESSAGE_QUOTES_ATTACHMENT_ID,
     composerStoreCreate,
     type ComposerAttachment,
     type ComposerCommand,
+    type ComposerMessageQuote,
     type ComposerReviewComment,
     type ComposerSnapshot,
     type ComposerSource,
@@ -123,6 +125,7 @@ import {
     HAPPY_AGENT_COMPOSER_FILE_MAX_BYTES,
     happyAgentComposerAttachmentsValidate,
     happyAgentImageInputsOf,
+    happyAgentQuotesTextAppend,
     happyAgentWorkspaceAttachmentData,
 } from "./happyAgentComposerAttachment.js";
 import {
@@ -2215,6 +2218,17 @@ export interface HappyAgentWorkspaceStore {
     composerAttachmentsAdd(files: readonly File[], origin: HappyAgentAttachmentsOrigin): void;
     /** Removes one attachment from the addressed draft. */
     composerAttachmentRemove(attachmentId: string): void;
+    /**
+     * Quotes a passage of the transcript into the addressed draft, with the
+     * reader's reply to it. Quotes are kept with the draft they wait in, and
+     * across a reload, until the message carrying them is sent. The id is the
+     * caller's, so the window that drew the passage can find it again by it.
+     */
+    composerQuoteAdd(quote: ComposerMessageQuote): void;
+    /** Rewrites the reply to one quote in the addressed draft. */
+    composerQuoteCommentUpdate(quoteId: string, comment: string): void;
+    /** Drops one quote from the addressed draft. */
+    composerQuoteRemove(quoteId: string): void;
 
     /*
      * How the next turn will be configured. Picking states an intent and sending
@@ -6196,7 +6210,13 @@ export function happyAgentWorkspaceStoreCreate(
                     ),
                 );
             }
-            return { text: happyAgentCommentsTextAppend(text, attachments), files };
+            return {
+                text: happyAgentCommentsTextAppend(
+                    happyAgentQuotesTextAppend(text, attachments),
+                    attachments,
+                ),
+                files,
+            };
         }
         const paths: string[] = [];
         for (const attachment of attachments) {
@@ -6212,7 +6232,10 @@ export function happyAgentWorkspaceStoreCreate(
         }
         return {
             text: happyAgentAttachmentTextAppend(
-                happyAgentCommentsTextAppend(text, attachments),
+                happyAgentCommentsTextAppend(
+                    happyAgentQuotesTextAppend(text, attachments),
+                    attachments,
+                ),
                 paths,
             ),
             files: [],
@@ -6249,7 +6272,7 @@ export function happyAgentWorkspaceStoreCreate(
     // Retain the owning composer, not a mirrored draft. Never persisted or shared with another window.
     const voiceComposers = new Map<HappyAgentSessionId, ComposerStore>();
 
-    const attachmentsRemember = <Key>(
+    const attachmentsRemember = <Key extends string>(
         held: Map<Key, readonly ComposerAttachment[]>,
         key: Key,
         target: ComposerStore,
@@ -6262,6 +6285,51 @@ export function happyAgentWorkspaceStoreCreate(
             .attachments.filter((attachment) => attachment.kind !== "reviewComments");
         if (attachments.length === 0) held.delete(key);
         else held.set(key, attachments);
+    };
+
+    /**
+     * Writes down the quotes a draft holds, as `held` last remembered them.
+     * Quotes are words rather than bytes, so they also outlive the window. A
+     * send forgets them once it leaves the composer, when the outbox takes
+     * over the message carrying them; a refused send puts them back.
+     */
+    const quoteDraftPersist = <Key extends string>(
+        held: Map<Key, readonly ComposerAttachment[]>,
+        key: Key,
+    ): void => {
+        const quotes = held.get(key)?.find((attachment) => attachment.kind === "messageQuotes");
+        client.memory.quoteDraftWrite(key, quotes?.kind === "messageQuotes" ? quotes.quotes : []);
+    };
+
+    /**
+     * Takes a sent message's quotes out of the draft it left. Its confirmation
+     * does that, unless review notes spent with the send changed the draft
+     * first: then the draft stands, with quotes that have already gone.
+     */
+    const quotesSentClear = (
+        target: ComposerStore,
+        attachments: readonly ComposerAttachment[],
+    ): void => {
+        if (target.getState().submission.status === "pending") return;
+        for (const attachment of attachments)
+            if (attachment.kind === "messageQuotes")
+                for (const quote of attachment.quotes) target.getState().quoteRemove(quote.id);
+    };
+
+    /**
+     * What a draft starts holding: what it held when it was last left in this
+     * window, or else the quotes it held when the window last closed.
+     */
+    const attachmentsRecall = <Key extends string>(
+        held: Map<Key, readonly ComposerAttachment[]>,
+        key: Key,
+    ): readonly ComposerAttachment[] => {
+        const kept = held.get(key);
+        if (kept !== undefined) return kept;
+        const quotes = client.memory.quoteDraftRead(key);
+        return quotes === undefined
+            ? []
+            : [{ kind: "messageQuotes", id: COMPOSER_MESSAGE_QUOTES_ATTACHMENT_ID, quotes }];
     };
 
     /**
@@ -6544,7 +6612,7 @@ export function happyAgentWorkspaceStoreCreate(
             },
             ...(carriedText === undefined ? {} : { text: carriedText }),
             attachments: [
-                ...(conversationAttachments.get(conversationId) ?? []),
+                ...attachmentsRecall(conversationAttachments, conversationId),
                 ...fileCommentsAttachments(),
             ],
             output: (event) => {
@@ -6552,9 +6620,14 @@ export function happyAgentWorkspaceStoreCreate(
                     case "attachmentRemoved":
                         fileCommentsDrop(event.attachmentId);
                         attachmentsRemember(conversationAttachments, conversationId, created);
+                        quoteDraftPersist(conversationAttachments, conversationId);
                         return;
                     case "attachmentAdded":
+                    case "quoteAdded":
+                    case "quoteCommentUpdated":
+                    case "quoteRemoved":
                         attachmentsRemember(conversationAttachments, conversationId, created);
+                        quoteDraftPersist(conversationAttachments, conversationId);
                         return;
                     case "textUpdated":
                         if (created.getState().voiceDraft) return;
@@ -6627,7 +6700,10 @@ export function happyAgentWorkspaceStoreCreate(
                                     const { text, files } = uploads
                                         ? {
                                               text: happyAgentCommentsTextAppend(
-                                                  event.text,
+                                                  happyAgentQuotesTextAppend(
+                                                      event.text,
+                                                      event.attachments,
+                                                  ),
                                                   event.attachments,
                                               ),
                                               files: [],
@@ -6673,6 +6749,10 @@ export function happyAgentWorkspaceStoreCreate(
                                                 conversationId,
                                                 returnedComposer,
                                             );
+                                            quoteDraftPersist(
+                                                conversationAttachments,
+                                                conversationId,
+                                            );
                                             void withAddressedChat(
                                                 conversationId,
                                                 (returnedStore) =>
@@ -6706,6 +6786,7 @@ export function happyAgentWorkspaceStoreCreate(
                                         steering,
                                     });
                                     fileCommentsSpend(event.attachments);
+                                    quotesSentClear(created, event.attachments);
                                 }),
                             event.attachments,
                             () => {
@@ -6714,6 +6795,7 @@ export function happyAgentWorkspaceStoreCreate(
                                     conversationId,
                                     created,
                                 );
+                                quoteDraftPersist(conversationAttachments, conversationId);
                                 submission.pending -= 1;
                                 if (submission.pending === 0)
                                     composerSubmissions.delete(conversationId);
@@ -7603,7 +7685,10 @@ export function happyAgentWorkspaceStoreCreate(
                 : undefined;
         const first = preparing
             ? {
-                  text: happyAgentCommentsTextAppend(message.text, message.attachments),
+                  text: happyAgentCommentsTextAppend(
+                      happyAgentQuotesTextAppend(message.text, message.attachments),
+                      message.attachments,
+                  ),
                   images: message.attachments.length
                       ? await happyAgentImageInputsOf(message.attachments)
                       : [],
@@ -9396,6 +9481,7 @@ export function happyAgentWorkspaceStoreCreate(
                     () => {
                         client.memory.groupDraftWrite(groupId, created.getState().text);
                         attachmentsRemember(groupAttachments, groupId, created);
+                        quoteDraftPersist(groupAttachments, groupId);
                         submission.pending -= 1;
                         if (submission.pending === 0) composerSubmissions.delete(groupId);
                     },
@@ -9408,7 +9494,7 @@ export function happyAgentWorkspaceStoreCreate(
                 capabilities: { shellMode: false, commands: [], mentions: true },
                 text: client.memory.groupRead(groupId)?.draft ?? "",
                 attachments: [
-                    ...(groupAttachments.get(groupId) ?? []),
+                    ...attachmentsRecall(groupAttachments, groupId),
                     ...fileCommentsAttachments(),
                 ],
                 output: (event) => {
@@ -9419,9 +9505,14 @@ export function happyAgentWorkspaceStoreCreate(
                         case "attachmentRemoved":
                             fileCommentsDrop(event.attachmentId);
                             attachmentsRemember(groupAttachments, groupId, created);
+                            quoteDraftPersist(groupAttachments, groupId);
                             return;
                         case "attachmentAdded":
+                        case "quoteAdded":
+                        case "quoteCommentUpdated":
+                        case "quoteRemoved":
                             attachmentsRemember(groupAttachments, groupId, created);
+                            quoteDraftPersist(groupAttachments, groupId);
                             return;
                         case "textSubmitted":
                             groupSubmitting(
@@ -9435,6 +9526,7 @@ export function happyAgentWorkspaceStoreCreate(
                                         selection,
                                     );
                                     fileCommentsSpend(event.attachments);
+                                    quotesSentClear(created, event.attachments);
                                 },
                             );
                             return;
@@ -10598,6 +10690,11 @@ export function happyAgentWorkspaceStoreCreate(
             const target = groupComposer ?? composer;
             if (target) attachmentRemoveFrom(target, attachmentId);
         },
+        composerQuoteAdd: (quote) => (groupComposer ?? composer)?.getState().quoteAdd(quote),
+        composerQuoteCommentUpdate: (quoteId, comment) =>
+            (groupComposer ?? composer)?.getState().quoteCommentUpdate(quoteId, comment),
+        composerQuoteRemove: (quoteId) =>
+            (groupComposer ?? composer)?.getState().quoteRemove(quoteId),
 
         sessionModelUpdate(input) {
             if (groupDraft) groupDraft.modelUpdate(input);

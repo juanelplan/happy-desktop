@@ -222,6 +222,20 @@ export {
     type ComposerAttachmentPreviewsProps,
 } from "./ComposerAttachmentPreviews";
 export {
+    ComposerQuoteRows,
+    type ComposerQuote,
+    type ComposerQuoteRowsProps,
+} from "./ComposerQuoteRows";
+export {
+    MESSAGE_QUOTE_SOURCE_ATTRIBUTE,
+    MESSAGE_QUOTE_SHORTCUT,
+    MessageQuoteSelection,
+    type MessageQuoteCapture,
+    type MessageQuoteSelectionOptions,
+} from "./MessageQuoteSelection";
+export { type QuoteAnchor, type QuoteOverlaySide } from "./quoteOverlayPlacement";
+export { QuoteReplyPopover, type QuoteReplyPopoverProps } from "./QuoteReplyPopover";
+export {
     ComposerModelControl,
     type ComposerModelAccount,
     type ComposerModelAccountUsage,

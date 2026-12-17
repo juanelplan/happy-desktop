@@ -42,6 +42,7 @@ import {
     type AgentWorkingPhase,
 } from "./AgentWorkingStatus";
 import type { MessageReceiptState } from "./Message";
+import { MessageQuoteSelection, type MessageQuoteSelectionOptions } from "./MessageQuoteSelection";
 import {
     authorAvatar,
     ConversationEntryView,
@@ -333,6 +334,13 @@ export type ConversationViewProps = {
      * while the reader types.
      */
     dock?: ReactNode;
+    /**
+     * Receives a passage the reader quoted out of a message, with their reply
+     * to it. Without it the transcript offers no Quote control.
+     */
+    onQuote?: MessageQuoteSelectionOptions["onQuote"];
+    /** Why the draft takes no quote now; asked as the control appears. */
+    quoteRefusal?: () => string | undefined;
     /** Shows or hides the intermediate entries of a finished turn. */
     onTraceToggle?: (turnId: string) => void;
     /** Finished turns currently listing their intermediate entries. */
@@ -710,6 +718,8 @@ function failureRowContext(failure: ConversationEntryFailureProps): Conversation
 }
 
 export function ConversationView(props: ConversationViewProps) {
+    // The section itself, for the quote control to listen to.
+    const [quoteRoot, setQuoteRoot] = useState<HTMLElement | null>(null);
     /* The switch target picked on each failure card. Picking only changes the
        target; it is this view's own UI state, keyed like row expansion so it
        never leaks into another conversation. */
@@ -1227,6 +1237,7 @@ export function ConversationView(props: ConversationViewProps) {
             data-happy-desktop-ui="conversation-view"
             data-people={props.people ?? "agent"}
             data-testid={props["data-testid"]}
+            ref={props.onQuote ? setQuoteRoot : undefined}
             style={props.style}
         >
             {props.notice ? (
@@ -1651,6 +1662,13 @@ export function ConversationView(props: ConversationViewProps) {
             {props.dock}
 
             {props.overlay ? <WindowOverlay>{props.overlay}</WindowOverlay> : null}
+            {props.onQuote ? (
+                <MessageQuoteSelection
+                    onQuote={props.onQuote}
+                    root={quoteRoot}
+                    {...(props.quoteRefusal ? { quoteRefusal: props.quoteRefusal } : {})}
+                />
+            ) : null}
         </section>
     );
 }
