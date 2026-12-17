@@ -2,6 +2,7 @@ import {
     ComposerAttachmentPreviews,
     type ComposerAttachmentPreview,
 } from "../../src/ComposerAttachmentPreviews";
+import { ComposerQuoteRows } from "../../src/ComposerQuoteRows";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 import { videoClipWide } from "./videoClips";
 
@@ -104,13 +105,35 @@ const waitingItems: readonly ComposerAttachmentPreview[] = [
     },
 ];
 
+const quotes = [
+    {
+        id: "q1",
+        text: "The send path writes each quote as a Markdown blockquote ahead of the message.",
+        comment: "Good — keep it plain Markdown so Happy Cloud reads it the same way.",
+    },
+    {
+        id: "q2",
+        text: 'const quoted = blocks.join("\\n\\n");',
+        codeBlock: true,
+    },
+    {
+        id: "q3",
+        text: "Scrolling dismisses the editor only while it is untouched.\n\nA half-written reply survives a stray scroll wheel.",
+        comment: "What happens on Escape?\nDoes the reply go too?",
+    },
+    {
+        id: "q4",
+        text: "Long, multi-paragraph quotes are cut to one line here and shown whole when edited.",
+    },
+] as const;
+
 const noop = () => undefined;
 
 export function ComposerAttachmentPreviewsPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Compact square previews for image, video, and ordinary files waiting in a composer draft, a pill for the review notes waiting with it, progress over a large video being made smaller, and a removable and read-only treatment."
+            summary="Compact square previews for image, video, and ordinary files waiting in a composer draft, a pill for the review notes waiting with it, progress over a large video being made smaller, a removable and read-only treatment, and the passages quoted from the transcript, as rows above the draft."
             title="Composer attachment previews"
         >
             <Specimen
@@ -160,6 +183,20 @@ export function ComposerAttachmentPreviewsPage() {
                 stage="surface"
             >
                 <ComposerAttachmentPreviews items={waitingItems} onOpen={noop} onRemove={noop} />
+            </Specimen>
+            <Specimen
+                detail="48px row with a reply: 12px passage over 13px reply · 32px row without · scrolls past three rows"
+                label="Quotes"
+                number="06"
+                stage="surface"
+            >
+                <div style={{ display: "flex", width: "520px" }}>
+                    <ComposerQuoteRows
+                        onEdit={noop}
+                        onRemove={noop}
+                        quotes={[...quotes, { id: "q5", text: "A fifth quote scrolls the strip." }]}
+                    />
+                </div>
             </Specimen>
         </ComponentPage>
     );

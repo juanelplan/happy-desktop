@@ -15,11 +15,20 @@ import {
 } from "./Composer";
 import type { IconName } from "./Icon";
 import type { ComposerAttachmentPreview } from "./ComposerAttachmentPreviews";
+import type { ComposerQuote } from "./ComposerQuoteRows";
 import { Lightbox } from "./Lightbox";
 import type { ImageViewerLoadedImage } from "./ImageViewer";
 import { ModalOverlay } from "./ModalOverlay";
 import { surfaceTypeIcon, surfaceTypeLabel } from "./pages/surfaces/surfacePresentation";
 import { reviewCommentPlace } from "./ReviewComment";
+import type { QuoteAnchor } from "./quoteOverlayPlacement";
+import { QuoteReplyPopover } from "./QuoteReplyPopover";
+import {
+    quoteSourceFocus,
+    quoteSourceReveal,
+    quoteSourcesStage,
+    quoteSourceWhere,
+} from "./quoteSources";
 import { WindowOverlay } from "./WindowOverlay";
 
 export type ConversationDockProps = {
@@ -81,6 +90,10 @@ export type ConversationDockProps = {
     onSubagentsAbort?: () => void;
     onCommandInvoke?: (commandId: string) => void;
     onComposerAttachmentRemove?: (attachmentId: string) => void;
+    /** Rewrites the reply to one of the draft's quotes; without it quotes cannot be edited. */
+    onComposerQuoteCommentUpdate?: (quoteId: string, comment: string) => void;
+    /** Drops one of the draft's quotes. */
+    onComposerQuoteRemove?: (quoteId: string) => void;
     onComposerAttachmentsSelect?: (files: File[], origin: ComposerAttachmentsOrigin) => void;
     onComposerFocusChange?: (focused: boolean) => void;
     onComposerMentionSelect?: (mention: Mentionable) => void;
@@ -106,7 +119,9 @@ function attachmentPreviewsOf(
     composer: ComposerSnapshot,
     compressions: ReadonlyMap<string, HappyAgentAttachmentCompression> | undefined,
 ): ComposerAttachmentPreview[] {
-    return composer.attachments.map((attachment) => {
+    // Quotes are not previewed: they are drawn as rows of their own (`quotesOf`).
+    return composer.attachments.flatMap((attachment) => {
+        if (attachment.kind === "messageQuotes") return [];
         // Notes have no bytes and nothing to look at: what the reader needs to
         // see is that they are still going with this message, and how many.
         if (attachment.kind === "reviewComments")
@@ -153,6 +168,20 @@ function attachmentPreviewsOf(
             ...(attachment.previewUrl ? { url: attachment.previewUrl } : {}),
         };
     });
+}
+
+/** The passages a draft quotes, in the order they were quoted. */
+function quotesOf(composer: ComposerSnapshot): ComposerQuote[] {
+    return composer.attachments.flatMap((attachment) =>
+        attachment.kind === "messageQuotes"
+            ? attachment.quotes.map((quote) => ({
+                  id: quote.id,
+                  text: quote.text,
+                  ...(quote.comment ? { comment: quote.comment } : {}),
+                  ...(quote.codeBlock ? { codeBlock: true } : {}),
+              }))
+            : [],
+    );
 }
 
 function attachmentSizeFormat(bytes: number): string {
@@ -229,6 +258,15 @@ export function ConversationDock(props: ConversationDockProps) {
         readonly loadedImage?: ImageViewerLoadedImage;
     } | null>(null);
     const previewAttachmentId = preview?.id;
+    // The quote whose reply is being revised, and where its editor floats.
+    const [quoteEditing, setQuoteEditing] = useState<{
+        readonly quoteId: string;
+        readonly anchor: QuoteAnchor;
+        /** Under its passage when opened from the transcript; over the composer otherwise. */
+        readonly side?: "below";
+        /** Where its passage was when the editor opened, if out of view. */
+        readonly away?: "above" | "below";
+    } | null>(null);
     // Open from a click on the disabled composer until the pointer leaves the dock.
     const [noteOpen, setNoteOpen] = useState(false);
     const disabledNote = props.disabled ? props.disabledNote : undefined;
@@ -297,6 +335,16 @@ export function ConversationDock(props: ConversationDockProps) {
     };
     const attachmentRemoveEnabled =
         !props.disabled && props.onComposerAttachmentRemove !== undefined;
+    // A draft being sent is not edited under it, so its editor closes too.
+    const quoteEditEnabled =
+        !props.disabled &&
+        composer.submission.status !== "pending" &&
+        props.onComposerQuoteCommentUpdate !== undefined;
+    const quotes = quotesOf(composer);
+    // Gone with its quote: removed, or sent, while its editor was open.
+    const editedQuote = quoteEditEnabled
+        ? quotes.find((quote) => quote.id === quoteEditing?.quoteId)
+        : undefined;
     const mediaOverlay = previewAttachment ? (
         <ModalOverlay onDismiss={() => setPreview(null)} placement="fill">
             <Lightbox
@@ -445,6 +493,24 @@ export function ConversationDock(props: ConversationDockProps) {
                     onStop={props.onAbort}
                     onSubagentsStop={props.onSubagentsAbort}
                     onValueChange={props.onComposerValueChange}
+                    quotes={quotes}
+                    {...(quoteEditEnabled
+                        ? {
+                              onQuoteEdit: (quoteId: string, anchor: QuoteAnchor) => {
+                                  const where = quoteSourceWhere(quoteId);
+                                  setQuoteEditing({
+                                      quoteId,
+                                      anchor,
+                                      ...(where === "above" || where === "below"
+                                          ? { away: where }
+                                          : {}),
+                                  });
+                              },
+                          }
+                        : {})}
+                    {...(!props.disabled && props.onComposerQuoteRemove
+                        ? { onQuoteRemove: props.onComposerQuoteRemove }
+                        : {})}
                     pending={composer.submission.status === "pending"}
                     placeholder={props.composerPlaceholder ?? "Message the agent…"}
                     running={props.running}
@@ -453,6 +519,69 @@ export function ConversationDock(props: ConversationDockProps) {
                     submitDisabled={props.submitDisabled === true}
                     value={composer.text}
                 />
+                {/* The passages of the quotes waiting here stay marked in the
+                    transcript until they are sent or removed, and a click on
+                    one opens its quote's editor under it. */}
+                <span
+                    hidden
+                    ref={() =>
+                        quoteSourcesStage(
+                            quotes.map((quote) => quote.id),
+                            quoteEditEnabled
+                                ? (quoteId, anchor) =>
+                                      setQuoteEditing({ quoteId, anchor, side: "below" })
+                                : undefined,
+                        )
+                    }
+                />
+                {/* Inside the column, so where there is no overlay lane to hang
+                    it on its fixed box is not stretched as the column's rows are. */}
+                {editedQuote && quoteEditing ? (
+                    <QuoteReplyPopover
+                        anchor={quoteEditing.anchor}
+                        excerpt={editedQuote.text}
+                        initialComment={editedQuote.comment ?? ""}
+                        // A different quote is a different editor, never this one refilled.
+                        key={editedQuote.id}
+                        mode="edit"
+                        onCancel={() => setQuoteEditing(null)}
+                        onSubmit={(comment) => {
+                            setQuoteEditing(null);
+                            props.onComposerQuoteCommentUpdate?.(editedQuote.id, comment);
+                        }}
+                        {...(props.onComposerQuoteRemove
+                            ? {
+                                  onDelete: () => {
+                                      setQuoteEditing(null);
+                                      props.onComposerQuoteRemove?.(editedQuote.id);
+                                  },
+                              }
+                            : {})}
+                        {...(quoteEditing.away
+                            ? {
+                                  onReveal: () => {
+                                      quoteSourceReveal(editedQuote.id);
+                                      setQuoteEditing({
+                                          quoteId: quoteEditing.quoteId,
+                                          anchor: quoteEditing.anchor,
+                                          ...(quoteEditing.side ? { side: quoteEditing.side } : {}),
+                                      });
+                                  },
+                                  revealSide: quoteEditing.away,
+                              }
+                            : {})}
+                        side={quoteEditing.side ?? "above"}
+                    />
+                ) : null}
+                {editedQuote ? (
+                    <span
+                        hidden
+                        ref={() => {
+                            quoteSourceFocus("editor", editedQuote.id);
+                            return () => quoteSourceFocus("editor", undefined);
+                        }}
+                    />
+                ) : null}
             </div>
             {mediaOverlay ? <WindowOverlay>{mediaOverlay}</WindowOverlay> : null}
         </div>
