@@ -130,6 +130,7 @@ export function Workbench(props: WorkbenchProps = {}) {
                                 { value: "system", label: "Auto" },
                                 { value: "light", label: "Light", icon: "sun" },
                                 { value: "dark", label: "Dark", icon: "moon" },
+                                { value: "midnight", label: "Midnight", icon: "star" },
                             ]}
                             size="small"
                             value={appearance}
