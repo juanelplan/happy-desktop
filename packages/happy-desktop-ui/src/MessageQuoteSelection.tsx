@@ -1,0 +1,220 @@
+import { useRef, useState } from "react";
+import { escapeLayerRegister } from "./escapeLayers";
+import { quoteOverlayPlace, type QuoteAnchor } from "./quoteOverlayPlacement";
+import { QuoteReplyPopover } from "./QuoteReplyPopover";
+import { Octicon } from "./vectorIcons/VectorIcon";
+import { WindowOverlay } from "./WindowOverlay";
+
+/** A passage the reader quoted from one message, with their reply to it. */
+export type MessageQuoteCapture = {
+    readonly text: string;
+    readonly comment?: string;
+    /** The whole passage came from inside one code block. */
+    readonly codeBlock?: boolean;
+    /** That code block's language, when it named one. */
+    readonly language?: string;
+};
+
+export type MessageQuoteSelectionOptions = {
+    /** Receives a quoted passage; without it nothing in the transcript can be quoted. */
+    onQuote?: (capture: MessageQuoteCapture) => void;
+    /** Asked when the Quote control appears: the draft already holds all it may. */
+    quotesFull?: () => boolean;
+};
+
+/** The marker a message body carries when its words can be quoted. */
+export const MESSAGE_QUOTE_SOURCE_ATTRIBUTE = "data-happy-quote-source";
+
+/** The highlight that keeps a quoted passage marked while its reply is written. */
+const QUOTE_HIGHLIGHT = "happy-quote-selection";
+
+type Staged = {
+    readonly phase: "pill" | "reply";
+    readonly anchor: QuoteAnchor;
+    readonly text: string;
+    readonly codeBlock: boolean;
+    readonly language?: string;
+    /** A copy of the selection, so later streaming cannot move what was picked. */
+    readonly range: Range;
+};
+
+function elementOf(node: Node): Element | null {
+    return node instanceof Element ? node : node.parentElement;
+}
+
+function quoteSourceOf(node: Node): Element | null {
+    return elementOf(node)?.closest(`[${MESSAGE_QUOTE_SOURCE_ATTRIBUTE}]`) ?? null;
+}
+
+/**
+ * What the reader has selected, when it can be quoted: a non-empty passage
+ * that starts and ends inside one message body. A selection reaching across
+ * messages, into a tool call, or outside the transcript is not a quote.
+ */
+function selectionStage(root: HTMLElement): Staged | undefined {
+    const selection = root.ownerDocument.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return undefined;
+    const range = selection.getRangeAt(0);
+    const source = quoteSourceOf(range.startContainer);
+    if (!source || source !== quoteSourceOf(range.endContainer) || !root.contains(source))
+        return undefined;
+    const text = selection.toString();
+    if (text.trim().length === 0) return undefined;
+    const pre = elementOf(range.startContainer)?.closest("pre");
+    const codeBlock =
+        pre !== null &&
+        pre !== undefined &&
+        source.contains(pre) &&
+        pre.contains(range.endContainer);
+    const language = codeBlock
+        ? /(?:^|\s)language-([\w#+.-]+)/u.exec(pre.querySelector("code")?.className ?? "")?.[1]
+        : undefined;
+    const rect = range.getBoundingClientRect();
+    return {
+        phase: "pill",
+        anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+        text,
+        codeBlock,
+        ...(language === undefined ? {} : { language }),
+        range: range.cloneRange(),
+    };
+}
+
+/**
+ * Lets the reader quote a passage out of a transcript: select words inside a
+ * message body, take the floating Quote control over them, and write an
+ * optional reply in the compact editor that opens under the passage.
+ *
+ * `root` is the element holding the transcript; this component listens to it
+ * and draws only its own overlays. Nothing in the transcript's DOM is changed:
+ * the passage stays marked while its reply is written through the CSS Custom
+ * Highlight API, where the engine has it. Scrolling takes the Quote control
+ * away at once, and the editor only while nothing has been typed into it.
+ */
+export function MessageQuoteSelection(
+    props: MessageQuoteSelectionOptions & { readonly root: HTMLElement | null },
+) {
+    const [staged, setStaged] = useState<Staged | null>(null);
+    const replyDirty = useRef(false);
+    const root = props.onQuote === undefined ? null : props.root;
+
+    const listenRef = (mark: HTMLSpanElement | null) => {
+        if (!mark || !root) return undefined;
+        const document = root.ownerDocument;
+        const fromOverlay = (event: Event) =>
+            event.target instanceof Element &&
+            event.target.closest("[data-happy-quote-overlay]") !== null;
+        const stage = (event: Event) => {
+            if (fromOverlay(event)) return;
+            const next = selectionStage(root);
+            setStaged((current) => (current?.phase === "reply" ? current : (next ?? null)));
+        };
+        const cleared = () => {
+            const selection = document.getSelection();
+            if (selection && !selection.isCollapsed) return;
+            setStaged((current) => (current?.phase === "pill" ? null : current));
+        };
+        const scrolled = (event: Event) => {
+            if (fromOverlay(event)) return;
+            setStaged((current) =>
+                current === null || (current.phase === "reply" && replyDirty.current)
+                    ? current
+                    : null,
+            );
+        };
+        const keyed = (event: KeyboardEvent) => {
+            if (event.shiftKey || event.key === "Shift" || event.key.startsWith("Arrow"))
+                stage(event);
+        };
+        root.addEventListener("pointerup", stage);
+        root.addEventListener("keyup", keyed);
+        root.addEventListener("scroll", scrolled, true);
+        document.addEventListener("selectionchange", cleared);
+        return () => {
+            root.removeEventListener("pointerup", stage);
+            root.removeEventListener("keyup", keyed);
+            root.removeEventListener("scroll", scrolled, true);
+            document.removeEventListener("selectionchange", cleared);
+        };
+    };
+
+    const dismiss = () => {
+        replyDirty.current = false;
+        setStaged(null);
+    };
+
+    const listener = <span hidden ref={listenRef} />;
+    if (!root || staged === null) return listener;
+
+    if (staged.phase === "pill") {
+        const full = props.quotesFull?.() === true;
+        return (
+            <>
+                {listener}
+                <WindowOverlay>
+                    <button
+                        aria-disabled={full ? "true" : undefined}
+                        className="happy-quote-pill"
+                        data-happy-desktop-ui="quote-pill"
+                        data-happy-quote-overlay=""
+                        onClick={() => {
+                            if (full) return;
+                            replyDirty.current = false;
+                            setStaged({ ...staged, phase: "reply" });
+                        }}
+                        // Pressing must not take focus, which would clear the
+                        // selection it is about to quote.
+                        onPointerDown={(event) => event.preventDefault()}
+                        ref={(node) => {
+                            if (!node) return;
+                            quoteOverlayPlace(node, staged.anchor, "above");
+                            return escapeLayerRegister(node, "menu", dismiss);
+                        }}
+                        title={
+                            full ? "This message already carries all the quotes it can" : undefined
+                        }
+                        type="button"
+                    >
+                        <Octicon name="quote" size={14} />
+                        <span className="happy-quote-pill__label">Quote</span>
+                    </button>
+                </WindowOverlay>
+            </>
+        );
+    }
+
+    return (
+        <>
+            {listener}
+            <span
+                hidden
+                ref={() => {
+                    if (typeof CSS === "undefined" || !("highlights" in CSS)) return undefined;
+                    CSS.highlights.set(QUOTE_HIGHLIGHT, new Highlight(staged.range));
+                    return () => {
+                        CSS.highlights.delete(QUOTE_HIGHLIGHT);
+                    };
+                }}
+            />
+            <QuoteReplyPopover
+                anchor={staged.anchor}
+                mode="add"
+                onCancel={dismiss}
+                onDirtyChange={(dirty) => {
+                    replyDirty.current = dirty;
+                }}
+                onSubmit={(comment) => {
+                    props.onQuote?.({
+                        text: staged.text,
+                        ...(comment.trim().length > 0 ? { comment } : {}),
+                        ...(staged.codeBlock ? { codeBlock: true } : {}),
+                        ...(staged.language === undefined ? {} : { language: staged.language }),
+                    });
+                    dismiss();
+                    staged.range.startContainer.ownerDocument?.getSelection()?.removeAllRanges();
+                }}
+                side="below"
+            />
+        </>
+    );
+}

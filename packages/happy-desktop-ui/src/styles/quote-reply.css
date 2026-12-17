@@ -1,0 +1,155 @@
+/* Quoting a passage out of the transcript: the Quote control over a selection,
+ * the reply editor under it, and the mark that keeps the passage visible while
+ * the reply is written. Both float on the window's overlay lane in the popover
+ * language of Tooltip and Menu: the plain surface, a hairline, and a short
+ * faint drop. They leave the flow entirely, so nothing in the transcript moves
+ * when they come or go. */
+
+.happy-quote-pill,
+.happy-quote-pill *,
+.happy-quote-reply,
+.happy-quote-reply * {
+    box-sizing: border-box;
+}
+
+/* Placed by script beside the selection (`quoteOverlayPlace`). */
+.happy-quote-pill,
+.happy-quote-reply {
+    position: fixed;
+    z-index: var(--happy-z-overlay);
+    font-family: var(--happy-font-ui);
+    font-synthesis: none;
+    background: var(--surface);
+    border: 1px solid var(--modal-border);
+    box-shadow: 0 2px 8px var(--shadow-color);
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+}
+
+.happy-quote-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    margin: 0;
+    padding: 0 10px;
+    border-radius: var(--happy-radius-pill);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+    cursor: pointer;
+    appearance: none;
+}
+
+.happy-quote-pill:hover {
+    background: var(--surface-ripple);
+}
+
+.happy-quote-pill:focus-visible {
+    outline: 2px solid var(--radio-active);
+    outline-offset: 1px;
+}
+
+.happy-quote-pill[aria-disabled="true"] {
+    color: var(--text-secondary);
+    cursor: default;
+}
+
+.happy-quote-pill[aria-disabled="true"]:hover {
+    background: var(--surface);
+}
+
+.happy-quote-reply {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(360px, calc(100vw - 16px));
+    padding: 8px;
+    border-radius: var(--happy-radius-md);
+}
+
+.happy-quote-reply__excerpt {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 4px;
+    color: var(--text-secondary);
+}
+
+.happy-quote-reply__excerpt-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 18px;
+}
+
+/* The passage is the reader's own selection, unbounded, so it is clamped to a
+ * few lines rather than allowed to set the popover's height. */
+.happy-quote-reply__excerpt-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+/* The field grows with the reply; the submit control stays on its last line. */
+.happy-quote-reply__field {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    min-width: 0;
+}
+
+.happy-quote-reply__textarea {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    max-height: 152px;
+    margin: 0;
+    /* A textarea scrolls past its height by itself; it keeps its own inset
+       because the text, not a wrapper, is what lines up with the frame. */
+    padding: 4px;
+    background: transparent;
+    border: none;
+    border-radius: var(--happy-radius-sm);
+    outline: none;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    resize: none;
+}
+
+.happy-quote-reply__textarea::placeholder {
+    color: var(--input-placeholder);
+}
+
+.happy-quote-reply__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.happy-quote-reply__action-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+::highlight(happy-quote-selection) {
+    background-color: color-mix(in srgb, var(--text-link) 24%, transparent);
+}

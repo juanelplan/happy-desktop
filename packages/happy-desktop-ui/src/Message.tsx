@@ -749,6 +749,9 @@ export function Message(props: MessageProps) {
                           }
                 }
                 data-happy-desktop-ui="message-body"
+                // The words of a message are what a reader may quote; the
+                // tool calls and headers around them are not.
+                data-happy-quote-source=""
                 ref={(element) => {
                     body.current = element;
                     linkPreviewHostShown(element);

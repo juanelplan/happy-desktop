@@ -1,4 +1,5 @@
 import {
+    COMPOSER_QUOTE_MAX_COUNT,
     type ConversationAttachment,
     type ConversationMediaItem,
     type HappyAgentContextGauge,
@@ -516,6 +517,7 @@ import {
     PEEK_ENABLED,
     PeekLinksContext,
     PeekSheet,
+    type MessageQuoteCapture,
     type PeekLink,
     type PeekLinks,
 } from "happy-desktop-ui";
@@ -14744,6 +14746,20 @@ function HappyAgentConversationSurface(props: {
                         : {}),
                 })}
                 inlinePages={inlinePages}
+                {...(composerDisabled
+                    ? {}
+                    : {
+                          onQuote: (capture: MessageQuoteCapture) =>
+                              workspace.composerQuoteAdd(capture),
+                          quotesFull: () =>
+                              conversation.composer
+                                  .get()
+                                  .attachments.some(
+                                      (attachment) =>
+                                          attachment.kind === "messageQuotes" &&
+                                          attachment.quotes.length >= COMPOSER_QUOTE_MAX_COUNT,
+                                  ),
+                      })}
                 emptyContent={props.emptyContent}
                 agentAuthor={agentAuthor}
                 dock={

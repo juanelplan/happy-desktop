@@ -205,6 +205,14 @@ export {
     type ComposerAttachmentPreviewsProps,
 } from "./ComposerAttachmentPreviews";
 export {
+    MESSAGE_QUOTE_SOURCE_ATTRIBUTE,
+    MessageQuoteSelection,
+    type MessageQuoteCapture,
+    type MessageQuoteSelectionOptions,
+} from "./MessageQuoteSelection";
+export { type QuoteAnchor, type QuoteOverlaySide } from "./quoteOverlayPlacement";
+export { QuoteReplyPopover, type QuoteReplyPopoverProps } from "./QuoteReplyPopover";
+export {
     ComposerModelControl,
     type ComposerModelAccount,
     type ComposerModelAccountUsage,
