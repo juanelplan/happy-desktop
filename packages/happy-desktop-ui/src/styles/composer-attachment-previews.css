@@ -43,14 +43,19 @@
     border-radius: var(--happy-radius-pill);
 }
 
-/* The label ends where the close's disc leaves the same 6px it has above it. */
 .happy-composer-attachments__comments {
     display: flex;
     align-items: center;
     gap: 6px;
     min-width: 0;
-    padding-right: 20px;
+    padding-right: 14px;
     color: var(--text);
+}
+
+/* A quote's label ends where the close's disc leaves the same 6px it has above it. */
+.happy-composer-attachments__item[data-kind="quotes"] .happy-composer-attachments__comments,
+.happy-composer-attachments__item[data-kind="quote"] .happy-composer-attachments__comments {
+    padding-right: 20px;
 }
 
 .happy-composer-attachments__comments-label {
@@ -159,11 +164,15 @@
 }
 
 /* The pill is short enough that a disc straddling its corner would sit off its
- * end rather than on it, so the close sits inside the pill instead: centred
- * on its height, and as far in from its end as from its top and bottom. The
- * 28px target's 18px disc leaves 6px over and under it in the pill's 30px,
- * so the target stands 1px in from the end. */
-.happy-composer-attachments__item[data-kind="comments"] .happy-composer-attachment-remove,
+ * end rather than on it, so the close sits inside the pill instead. */
+.happy-composer-attachments__item[data-kind="comments"] .happy-composer-attachment-remove {
+    top: 2px;
+    right: -6px;
+}
+
+/* A quote's close is centred on the pill's height, and as far in from its end
+ * as from its top and bottom: the 28px target's 18px disc leaves 6px over and
+ * under it in the pill's 30px, so the target stands 1px in from the end. */
 .happy-composer-attachments__item[data-kind="quotes"] .happy-composer-attachment-remove,
 .happy-composer-attachments__item[data-kind="quote"] .happy-composer-attachment-remove {
     top: 0;

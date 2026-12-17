@@ -27,6 +27,7 @@
 }
 
 .happy-composer-quote-rows__row {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -78,9 +79,8 @@
     color: var(--text-secondary);
 }
 
-/* The passage only says which words a reply is about, so it is muted and, beside
- * a reply, kept to its first few words; the reply is what the reader wrote the
- * quote for, so it reads in full colour and takes the rest. */
+/* The passage only says which words a reply is about, so it is muted; the
+ * reply is what the reader wrote the quote for, so it reads in full colour. */
 .happy-composer-quote-rows__body {
     display: flex;
     flex: 1 1 auto;
@@ -115,15 +115,13 @@
     line-height: 18px;
 }
 
+/* Inline, a quote with a reply gives the passage and the reply half the line
+ * each, from nothing, so whatever their words the hairline between them sits
+ * at the middle and the hairlines of every replied row stand in one column.
+ * Without a reply the passage takes the whole line. */
 .happy-composer-quote-rows[data-variant="inline"]
     .happy-composer-quote-rows__row[data-replied]
-    .happy-composer-quote-rows__text {
-    /* About 40% of the row beside the reply, never so little that the
-       passage is under four words: at the narrowest pane that is 152px. */
-    flex: 0 1 auto;
-    max-width: max(40%, 152px);
-}
-
+    .happy-composer-quote-rows__text,
 .happy-composer-quote-rows[data-variant="inline"] .happy-composer-quote-rows__reply {
     flex: 1 1 0;
 }
@@ -169,6 +167,28 @@
     .happy-composer-quote-rows__text {
     font-size: 12px;
     line-height: 16px;
+}
+
+/* While a quote's passage is scrolled out of view, the way to it takes the
+ * place of the quote glyph, centred on it, so nothing else in the row moves. */
+.happy-composer-quote-rows__row[data-away] .happy-composer-quote-rows__icon {
+    visibility: hidden;
+}
+
+.happy-composer-quote-rows__row .happy-composer-quote-rows__source {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    margin-block: auto;
+}
+
+/* Stacked, the glyph sits on the passage's line, 6px down: 14px to its middle. */
+.happy-composer-quote-rows[data-variant="stacked"]
+    .happy-composer-quote-rows__row[data-replied]
+    .happy-composer-quote-rows__source {
+    bottom: auto;
 }
 
 .happy-composer-quote-rows__remove {

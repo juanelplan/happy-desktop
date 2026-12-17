@@ -174,12 +174,19 @@
 }
 
 /* Quotes waiting in the draft keep their passages softly marked in the
- * transcript; pointing at one in the composer, or editing its reply, marks
- * its passage brighter (`quoteSources`). */
+ * transcript; pointing at one in the composer or at the passage itself, or
+ * editing its reply, marks its passage brighter (`quoteSources`). */
 ::highlight(happy-quote-staged) {
     background-color: color-mix(in srgb, var(--text-link) 14%, transparent);
 }
 
 ::highlight(happy-quote-focus) {
     background-color: color-mix(in srgb, var(--text-link) 30%, transparent);
+}
+
+/* A waiting passage opens its quote's editor on a click, so the pointer says
+ * so while it is over one; a highlight cannot set the cursor itself. */
+[data-happy-quote-passage-hover] [data-happy-quote-source],
+[data-happy-quote-passage-hover] [data-happy-quote-source] * {
+    cursor: pointer;
 }

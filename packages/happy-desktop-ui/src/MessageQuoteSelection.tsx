@@ -3,7 +3,7 @@ import { escapeLayerRegister } from "./escapeLayers";
 import { commandModifier, commandModifierHeld } from "./keyboardShortcut";
 import { quoteOverlayPlace, type QuoteAnchor } from "./quoteOverlayPlacement";
 import { QuoteReplyPopover } from "./QuoteReplyPopover";
-import { quoteSourceRegister } from "./quoteSources";
+import { quoteSourceAt, quoteSourceFocus, quoteSourceRegister } from "./quoteSources";
 import { Octicon } from "./vectorIcons/VectorIcon";
 import { WindowOverlay } from "./WindowOverlay";
 
@@ -48,6 +48,16 @@ function quoteShortcutMatches(event: KeyboardEvent): boolean {
         return false;
     return event.code === "Period" || event.key === "." || event.key === ">";
 }
+
+/**
+ * Set on the transcript while the pointer is over a passage waiting in the
+ * draft: a highlight cannot say what the pointer looks like, so this does.
+ */
+const PASSAGE_HOVER_ATTRIBUTE = "data-happy-quote-passage-hover";
+
+/** Controls in a message keep their own click, even on a quoted passage. */
+const INTERACTIVE =
+    "a, button, input, select, textarea, summary, [contenteditable], [role='button']";
 
 /** The highlight that keeps a quoted passage marked while its reply is written. */
 const QUOTE_HIGHLIGHT = "happy-quote-selection";
@@ -120,6 +130,9 @@ function selectionStage(root: HTMLElement): Staged | undefined {
  * the passage stays marked while its reply is written through the CSS Custom
  * Highlight API, where the engine has it. Scrolling takes the Quote control
  * away at once, and the editor only while nothing has been typed into it.
+ *
+ * A passage already waiting in the draft brightens under the pointer, and a
+ * click on it, one that selects nothing, opens its quote's editor under it.
  */
 export function MessageQuoteSelection(
     props: MessageQuoteSelectionOptions & { readonly root: HTMLElement | null },
@@ -179,17 +192,64 @@ export function MessageQuoteSelection(
                 return { ...next, phase: "reply" };
             });
         };
+        // The passage under the pointer is found once a frame at most, from
+        // the last place the pointer was; a press, which may be starting a
+        // new selection, points at none.
+        let pointer: { readonly x: number; readonly y: number } | undefined = undefined;
+        let frame = 0;
+        const hover = (quoteId: string | undefined) => {
+            if (quoteId === undefined) root.removeAttribute(PASSAGE_HOVER_ATTRIBUTE);
+            else root.setAttribute(PASSAGE_HOVER_ATTRIBUTE, "");
+            quoteSourceFocus("passage", quoteId);
+        };
+        const hoverLater = () => {
+            if (frame !== 0) return;
+            frame =
+                document.defaultView?.requestAnimationFrame(() => {
+                    frame = 0;
+                    hover(pointer ? quoteSourceAt(root, pointer.x, pointer.y)?.quoteId : undefined);
+                }) ?? 0;
+        };
+        const moved = (event: PointerEvent) => {
+            pointer =
+                event.buttons === 0 && !fromOverlay(event)
+                    ? { x: event.clientX, y: event.clientY }
+                    : undefined;
+            hoverLater();
+        };
+        const left = () => {
+            pointer = undefined;
+            hoverLater();
+        };
+        // Only a click that leaves nothing selected opens the editor: a drag
+        // across the passage is a new selection, and takes the Quote control.
+        const clicked = (event: MouseEvent) => {
+            if (event.button !== 0 || event.defaultPrevented || fromOverlay(event)) return;
+            if (document.getSelection()?.isCollapsed !== true) return;
+            if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
+            quoteSourceAt(root, event.clientX, event.clientY)?.edit();
+        };
         root.addEventListener("pointerup", stage);
+        root.addEventListener("pointermove", moved);
+        root.addEventListener("pointerleave", left);
+        root.addEventListener("click", clicked);
         document.addEventListener("keydown", shortcut);
         root.addEventListener("keyup", keyed);
         root.addEventListener("scroll", scrolled, true);
+        root.addEventListener("scroll", hoverLater, true);
         document.addEventListener("selectionchange", cleared);
         return () => {
             root.removeEventListener("pointerup", stage);
+            root.removeEventListener("pointermove", moved);
+            root.removeEventListener("pointerleave", left);
+            root.removeEventListener("click", clicked);
             document.removeEventListener("keydown", shortcut);
             root.removeEventListener("keyup", keyed);
             root.removeEventListener("scroll", scrolled, true);
+            root.removeEventListener("scroll", hoverLater, true);
             document.removeEventListener("selectionchange", cleared);
+            if (frame !== 0) document.defaultView?.cancelAnimationFrame(frame);
+            hover(undefined);
         };
     };
 

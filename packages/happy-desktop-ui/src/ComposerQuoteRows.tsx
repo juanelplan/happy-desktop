@@ -13,7 +13,7 @@ export type ComposerQuoteRowsProps = {
     quotes: readonly ComposerAttachmentQuote[];
     /**
      * `inline` keeps each quote to one 32px line: the start of the passage,
-     * then the reader's reply beside it. `stacked` gives a quote with a reply
+     * then the reader's reply beside it, half the line each. `stacked` gives a quote with a reply
      * two lines, the passage over the reply, and one without a single line.
      */
     variant: "inline" | "stacked";
@@ -48,6 +48,7 @@ export function ComposerQuoteRows(props: ComposerQuoteRowsProps) {
                         <div
                             className="happy-composer-quote-rows__row"
                             data-happy-desktop-ui="composer-quote-row"
+                            data-away={away?.quoteId === quote.id ? "" : undefined}
                             data-replied={reply ? "" : undefined}
                             key={quote.id}
                             role="listitem"
@@ -94,6 +95,7 @@ export function ComposerQuoteRows(props: ComposerQuoteRowsProps) {
                             {away?.quoteId === quote.id ? (
                                 <ComposerQuoteSourceButton
                                     away={away}
+                                    className="happy-composer-quote-rows__source"
                                     onRevealed={() => setAway(undefined)}
                                 />
                             ) : null}

@@ -250,6 +250,8 @@ export function ConversationDock(props: ConversationDockProps) {
     const [quoteEditing, setQuoteEditing] = useState<{
         readonly quoteId: string;
         readonly anchor: QuoteAnchor;
+        /** Under its passage when opened from the transcript; over the composer otherwise. */
+        readonly side?: "below";
         /** Where its passage was when the editor opened, if out of view. */
         readonly away?: "above" | "below";
     } | null>(null);
@@ -500,10 +502,19 @@ export function ConversationDock(props: ConversationDockProps) {
                 {/* Inside the column, so where there is no overlay lane to hang
                     it on its fixed box is not stretched as the column's rows are. */}
                 {/* The passages of the quotes waiting here stay marked in the
-                    transcript until they are sent or removed. */}
+                    transcript until they are sent or removed, and a click on
+                    one opens its quote's editor under it. */}
                 <span
                     hidden
-                    ref={() => quoteSourcesStage(quoteIdsKey.split(" ").filter(Boolean))}
+                    ref={() =>
+                        quoteSourcesStage(
+                            quoteIdsKey.split(" ").filter(Boolean),
+                            quoteEditEnabled
+                                ? (quoteId, anchor) =>
+                                      setQuoteEditing({ quoteId, anchor, side: "below" })
+                                : undefined,
+                        )
+                    }
                 />
                 {editedQuote && quoteEditing ? (
                     <QuoteReplyPopover
@@ -533,12 +544,13 @@ export function ConversationDock(props: ConversationDockProps) {
                                       setQuoteEditing({
                                           quoteId: quoteEditing.quoteId,
                                           anchor: quoteEditing.anchor,
+                                          ...(quoteEditing.side ? { side: quoteEditing.side } : {}),
                                       });
                                   },
                                   revealSide: quoteEditing.away,
                               }
                             : {})}
-                        side="above"
+                        side={quoteEditing.side ?? "above"}
                     />
                 ) : null}
                 {editedQuote ? (
