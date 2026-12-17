@@ -6026,9 +6026,40 @@ export function happyAgentWorkspaceStoreCreate(
             .attachments.filter((attachment) => attachment.kind !== "reviewComments");
         if (attachments.length === 0) held.delete(key);
         else held.set(key, attachments);
-        // Quotes are words rather than bytes, so they also outlive the window.
-        const quotes = attachments.find((attachment) => attachment.kind === "messageQuotes");
+    };
+
+    /**
+     * Writes down the quotes a draft holds, as `held` last remembered them.
+     * Quotes are words rather than bytes, so they also outlive the window. A
+     * send does not forget them when it leaves the composer, only once the host
+     * has accepted it: a window lost in between gets them back.
+     */
+    const quoteDraftPersist = <Key extends string>(
+        held: Map<Key, readonly ComposerAttachment[]>,
+        key: Key,
+    ): void => {
+        const quotes = held.get(key)?.find((attachment) => attachment.kind === "messageQuotes");
         client.memory.quoteDraftWrite(key, quotes?.kind === "messageQuotes" ? quotes.quotes : []);
+    };
+
+    /**
+     * Forgets the quotes a send carried, once the host has accepted it. Only
+     * those: the send may be accepted before or after its composer clears, and
+     * whatever has been quoted since stays written down.
+     */
+    const quotesSentForget = (key: string, attachments: readonly ComposerAttachment[]): void => {
+        const sent = new Set(
+            attachments.flatMap((attachment) =>
+                attachment.kind === "messageQuotes"
+                    ? attachment.quotes.map((quote) => quote.id)
+                    : [],
+            ),
+        );
+        if (sent.size === 0) return;
+        client.memory.quoteDraftWrite(
+            key,
+            client.memory.quoteDraftRead(key).filter((quote) => !sent.has(quote.id)),
+        );
     };
 
     /**
@@ -6335,12 +6366,14 @@ export function happyAgentWorkspaceStoreCreate(
                     case "attachmentRemoved":
                         fileCommentsDrop(event.attachmentId);
                         attachmentsRemember(conversationAttachments, conversationId, created);
+                        quoteDraftPersist(conversationAttachments, conversationId);
                         return;
                     case "attachmentAdded":
                     case "quoteAdded":
                     case "quoteCommentUpdated":
                     case "quoteRemoved":
                         attachmentsRemember(conversationAttachments, conversationId, created);
+                        quoteDraftPersist(conversationAttachments, conversationId);
                         return;
                     case "textUpdated":
                         if (created.getState().voiceDraft) return;
@@ -6444,6 +6477,10 @@ export function happyAgentWorkspaceStoreCreate(
                                                 conversationId,
                                                 returnedComposer,
                                             );
+                                            quoteDraftPersist(
+                                                conversationAttachments,
+                                                conversationId,
+                                            );
                                             void withAddressedChat(
                                                 conversationId,
                                                 (returnedStore) =>
@@ -6455,6 +6492,7 @@ export function happyAgentWorkspaceStoreCreate(
                                             ).catch(() => undefined);
                                         },
                                         files,
+                                        () => quotesSentForget(conversationId, event.attachments),
                                     );
                                     // Keep the persisted draft until every attachment
                                     // has arrived and this conversation accepts the send.
@@ -6993,6 +7031,8 @@ export function happyAgentWorkspaceStoreCreate(
         attachments: readonly ComposerAttachment[],
         selection: HappyAgentSelection | undefined,
         skill?: { readonly name: string; readonly arguments?: string },
+        /** The host took the first message; see `HappyAgentChatStore.messageSend`. */
+        accepted?: () => void,
     ): Promise<HappyAgentSessionLocation> => {
         const refusal = groupConversationRefusalFind(groupId);
         if (refusal) return Promise.reject(new Error(refusal));
@@ -7044,7 +7084,13 @@ export function happyAgentWorkspaceStoreCreate(
                         placedFirst ??
                         (await attachmentsPlace(groupId, location.sessionId, text, attachments));
                     if (skill === undefined)
-                        await acquired.store.messageSend(placed, images, undefined, files);
+                        await acquired.store.messageSend(
+                            placed,
+                            images,
+                            undefined,
+                            files,
+                            accepted,
+                        );
                     else await skillFirstRun(acquired.store, location.sessionId, skill, placed);
                 } finally {
                     acquired[Symbol.dispose]();
@@ -9142,12 +9188,14 @@ export function happyAgentWorkspaceStoreCreate(
                         case "attachmentRemoved":
                             fileCommentsDrop(event.attachmentId);
                             attachmentsRemember(groupAttachments, groupId, created);
+                            quoteDraftPersist(groupAttachments, groupId);
                             return;
                         case "attachmentAdded":
                         case "quoteAdded":
                         case "quoteCommentUpdated":
                         case "quoteRemoved":
                             attachmentsRemember(groupAttachments, groupId, created);
+                            quoteDraftPersist(groupAttachments, groupId);
                             return;
                         case "textSubmitted":
                             groupSubmitting(
@@ -9159,6 +9207,8 @@ export function happyAgentWorkspaceStoreCreate(
                                         event.text,
                                         event.attachments,
                                         selection,
+                                        undefined,
+                                        () => quotesSentForget(groupId, event.attachments),
                                     );
                                     fileCommentsSpend(event.attachments);
                                 },

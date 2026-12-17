@@ -50,6 +50,7 @@ export function QuoteReplyPopover(props: QuoteReplyPopoverProps) {
     const initial = props.initialComment ?? "";
     const field = useRef<HTMLTextAreaElement | null>(null);
     const placed = useRef<QuoteOverlaySide | undefined>(undefined);
+    const placedFor = useRef<QuoteAnchor | undefined>(undefined);
     const dirty = useRef(false);
     const submit = () => props.onSubmit(field.current?.value ?? initial);
 
@@ -65,18 +66,24 @@ export function QuoteReplyPopover(props: QuoteReplyPopoverProps) {
         textarea.style.height = "auto";
         textarea.style.height = `${String(Math.min(textarea.scrollHeight, FIELD_MAX_HEIGHT))}px`;
     };
-    // Placing and focusing happen once, when the popover opens; they follow
-    // only the anchor, so a parent re-rendering around an open editor neither
-    // moves it nor takes the caret back to the end.
+    // The field takes the caret once, when it appears. A ref callback runs
+    // again whenever its owner re-renders, and a transcript streaming under an
+    // open editor must not take the caret back to the end of the reply.
+    const fieldRef = (textarea: HTMLTextAreaElement | null) => {
+        if (!textarea || field.current === textarea) return;
+        field.current = textarea;
+        fieldFit(textarea);
+        textarea.focus();
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    };
+    // Placing is apart from focus. It chooses a side once per anchor; placing
+    // again for the same anchor keeps that side, so it moves nothing.
     const popoverRef = (node: HTMLDivElement | null) => {
         if (!node) return;
-        const textarea = node.querySelector("textarea");
-        if (textarea) {
-            fieldFit(textarea);
-            textarea.focus();
-            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        if (placedFor.current !== props.anchor) {
+            placedFor.current = props.anchor;
+            placed.current = undefined;
         }
-        placed.current = undefined;
         place(node);
     };
     // Escape and a click elsewhere, registered apart so a new handler from
@@ -161,7 +168,7 @@ export function QuoteReplyPopover(props: QuoteReplyPopoverProps) {
                             submit();
                         }}
                         placeholder="Add an optional reply…"
-                        ref={field}
+                        ref={fieldRef}
                         rows={1}
                     />
                     {props.mode === "add" ? (

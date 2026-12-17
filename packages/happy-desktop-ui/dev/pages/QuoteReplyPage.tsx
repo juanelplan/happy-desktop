@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import {
-    COMPOSER_QUOTE_MAX_COUNT,
+    composerQuoteRefusal,
     composerStoreCreate,
     happyAgentQuotesTextAppend,
     type ComposerStore,
@@ -171,15 +171,7 @@ export function QuoteReplyPage() {
                                 id: `quote:${crypto.randomUUID()}`,
                             })
                         }
-                        quotesFull={() =>
-                            store
-                                .getState()
-                                .attachments.some(
-                                    (attachment) =>
-                                        attachment.kind === "messageQuotes" &&
-                                        attachment.quotes.length >= COMPOSER_QUOTE_MAX_COUNT,
-                                )
-                        }
+                        quoteRefusal={() => composerQuoteRefusal(store.getState())}
                         root={transcript}
                     />
                     <div

@@ -120,6 +120,18 @@ export function composerQuoteTextClip(text: string, codeBlock = false): string {
     return `${cut.trimEnd()}…`;
 }
 
+/**
+ * Why the draft takes no more quotes right now, in the words to show beside
+ * the Quote control, or nothing when it takes them.
+ */
+export function composerQuoteRefusal(snapshot: ComposerSnapshot): string | undefined {
+    if (snapshot.submission.status === "pending") return "Wait until this message is sent";
+    const quotes = snapshot.attachments.find((attachment) => attachment.kind === "messageQuotes");
+    return quotes?.kind === "messageQuotes" && quotes.quotes.length >= COMPOSER_QUOTE_MAX_COUNT
+        ? `A message can carry at most ${String(COMPOSER_QUOTE_MAX_COUNT)} quotes`
+        : undefined;
+}
+
 /** The one attachment a draft's quotes ride in. */
 export const COMPOSER_MESSAGE_QUOTES_ATTACHMENT_ID = "message-quotes";
 
@@ -470,6 +482,22 @@ function commandsEqual(
     );
 }
 
+/**
+ * The capabilities a draft's text is read under. Generated voice text, and
+ * text sent with quotes, is a message: it opens no command picker and runs no
+ * shell command, whatever it starts with. A quote is a reply to something, and
+ * neither a command nor a shell run would carry it.
+ */
+function draftCapabilities(
+    capabilities: ComposerCapabilities,
+    voiceDraft: boolean,
+    attachments: readonly ComposerAttachment[],
+): ComposerCapabilities {
+    return voiceDraft || attachments.some((attachment) => attachment.kind === "messageQuotes")
+        ? { ...capabilities, commands: [], shellMode: false }
+        : capabilities;
+}
+
 /** The derived command/mention/shell reading of one draft under one capability set. */
 function draftDerive(
     text: string,
@@ -516,6 +544,21 @@ function quotesWith(
     return attachments.map((attachment, at) => (at === index ? holder : attachment));
 }
 
+/** The draft read again once what it carries changes, since quotes change how its text reads. */
+function attachmentsDerive(
+    snapshot: ComposerSnapshot,
+    attachments: readonly ComposerAttachment[],
+): ReturnType<typeof draftDerive> {
+    return draftDerive(
+        snapshot.text,
+        draftCapabilities(
+            snapshot.capabilities,
+            snapshot.voiceDraft === true && snapshot.text.length > 0,
+            attachments,
+        ),
+    );
+}
+
 /** Creates one self-contained composer store; every local mutation updates first and then emits. */
 export function composerStoreCreate(
     scopeId: string,
@@ -534,16 +577,25 @@ export function composerStoreCreate(
         agentUserIds: [...(options.agentUserIds ?? [])],
         capabilities: options.capabilities ?? composerCapabilitiesNone,
         mentionCandidates: [],
-        ...draftDerive(options.text ?? "", options.capabilities ?? composerCapabilitiesNone),
+        ...draftDerive(
+            options.text ?? "",
+            draftCapabilities(
+                options.capabilities ?? composerCapabilitiesNone,
+                false,
+                options.attachments ?? [],
+            ),
+        ),
 
         textUpdate(text): void {
             const previous = get();
             if (previous.text === text) return;
             const derived = draftDerive(
                 text,
-                previous.voiceDraft && text.length > 0
-                    ? { ...previous.capabilities, commands: [], shellMode: false }
-                    : previous.capabilities,
+                draftCapabilities(
+                    previous.capabilities,
+                    previous.voiceDraft === true && text.length > 0,
+                    previous.attachments,
+                ),
             );
             const mentionQueryChanged = derived.mentionQuery !== previous.mentionQuery;
             // A narrowed token keeps the candidates it already has until the
@@ -575,10 +627,12 @@ export function composerStoreCreate(
             const previous = get();
             if (previous.attachments.some((item) => item.id === attachment.id)) return;
             const storedAttachment = { ...attachment };
+            const attachments = [...previous.attachments, storedAttachment];
             set({
-                attachments: [...previous.attachments, storedAttachment],
+                attachments,
                 revision: previous.revision + 1,
                 submission: { status: "idle" },
+                ...attachmentsDerive(previous, attachments),
             });
             output({ type: "attachmentAdded", scopeId, attachment: storedAttachment });
         },
@@ -586,16 +640,21 @@ export function composerStoreCreate(
         attachmentRemove(attachmentId): void {
             const previous = get();
             if (!previous.attachments.some((item) => item.id === attachmentId)) return;
+            const attachments = previous.attachments.filter((item) => item.id !== attachmentId);
             set({
-                attachments: previous.attachments.filter((item) => item.id !== attachmentId),
+                attachments,
                 revision: previous.revision + 1,
                 submission: { status: "idle" },
+                ...attachmentsDerive(previous, attachments),
             });
             output({ type: "attachmentRemoved", scopeId, attachmentId });
         },
 
         quoteAdd(quote): void {
             const previous = get();
+            // A draft on its way out is not edited under it: its confirmation
+            // clears exactly what was sent, and a quote added now would go too.
+            if (previous.submission.status === "pending") return;
             const text = composerQuoteTextClip(quote.text, quote.codeBlock);
             if (text.length === 0) return;
             const quotes = quotesOf(previous.attachments);
@@ -612,10 +671,12 @@ export function composerStoreCreate(
                 ...(quote.codeBlock ? { codeBlock: true } : {}),
                 ...(quote.codeBlock && quote.language ? { language: quote.language } : {}),
             };
+            const attachments = quotesWith(previous.attachments, [...quotes, stored]);
             set({
-                attachments: quotesWith(previous.attachments, [...quotes, stored]),
+                attachments,
                 revision: previous.revision + 1,
                 submission: { status: "idle" },
+                ...attachmentsDerive(previous, attachments),
             });
             output({ type: "quoteAdded", scopeId, quote: stored });
         },
@@ -625,7 +686,12 @@ export function composerStoreCreate(
             const quotes = quotesOf(previous.attachments);
             const quote = quotes.find((item) => item.id === quoteId);
             const next = comment.trim();
-            if (!quote || (quote.comment ?? "") === next) return;
+            if (
+                previous.submission.status === "pending" ||
+                !quote ||
+                (quote.comment ?? "") === next
+            )
+                return;
             const { comment: _replaced, ...rest } = quote;
             set({
                 attachments: quotesWith(
@@ -647,14 +713,20 @@ export function composerStoreCreate(
         quoteRemove(quoteId): void {
             const previous = get();
             const quotes = quotesOf(previous.attachments);
-            if (!quotes.some((item) => item.id === quoteId)) return;
+            if (
+                previous.submission.status === "pending" ||
+                !quotes.some((item) => item.id === quoteId)
+            )
+                return;
+            const attachments = quotesWith(
+                previous.attachments,
+                quotes.filter((item) => item.id !== quoteId),
+            );
             set({
-                attachments: quotesWith(
-                    previous.attachments,
-                    quotes.filter((item) => item.id !== quoteId),
-                ),
+                attachments,
                 revision: previous.revision + 1,
                 submission: { status: "idle" },
+                ...attachmentsDerive(previous, attachments),
             });
             output({ type: "quoteRemoved", scopeId, quoteId });
         },
@@ -792,7 +864,14 @@ export function composerStoreCreate(
                             text: event.text,
                             revision: snapshot.revision + 1,
                             submission: { status: "idle" },
-                            ...draftDerive(event.text, snapshot.capabilities),
+                            ...draftDerive(
+                                event.text,
+                                draftCapabilities(
+                                    snapshot.capabilities,
+                                    false,
+                                    snapshot.attachments,
+                                ),
+                            ),
                         });
                     return;
                 case "commandsReconciled": {
@@ -803,9 +882,11 @@ export function composerStoreCreate(
                         capabilities,
                         ...draftDerive(
                             snapshot.text,
-                            snapshot.voiceDraft
-                                ? { ...capabilities, commands: [], shellMode: false }
-                                : capabilities,
+                            draftCapabilities(
+                                capabilities,
+                                snapshot.voiceDraft === true,
+                                snapshot.attachments,
+                            ),
                         ),
                     });
                     return;
@@ -863,7 +944,10 @@ export function composerStoreCreate(
                         revision: snapshot.revision + 1,
                         submission: { status: "idle" },
                         textUpdatedAt: now(),
-                        ...draftDerive(event.text, snapshot.capabilities),
+                        ...draftDerive(
+                            event.text,
+                            draftCapabilities(snapshot.capabilities, false, event.attachments),
+                        ),
                     });
                     return;
                 case "submissionFailed":

@@ -776,6 +776,8 @@ export interface HappyAgentChatStore {
      * Sends a message the moment it is handed over, resolving once it is on its
      * way. `refused` is called if the host then refuses it outright, so it was
      * never delivered and its row has gone: the caller can put its words back.
+     * `accepted` is called once the host has taken it, which is when the caller
+     * may forget whatever it kept to put back.
      */
     messageSend(
         text: string,
@@ -783,6 +785,7 @@ export interface HappyAgentChatStore {
         refused?: (error: UserError) => void,
         /** Files already uploaded to this Happy Cloud conversation. */
         files?: readonly HappyCloudFileBlock[],
+        accepted?: () => void,
     ): Promise<void>;
     /** Exact-text human confirmation from voice. Never routes text into a pending question. */
     voiceMessageSendConfirmed(
@@ -1619,7 +1622,7 @@ export function happyAgentChatStoreCreate(
                 });
                 output({ type: "messageSent", sessionId, steered });
             }),
-        messageSend: (text, images, refused, files) =>
+        messageSend: (text, images, refused, files, accepted) =>
             rejecting(async () => {
                 if (!arrived()) await arrivalWait();
                 const pendingQuestion = store.getState().pendingUserInputs[0];
@@ -1694,6 +1697,10 @@ export function happyAgentChatStoreCreate(
                         if (error instanceof MessageRefusedError)
                             refused(happyAgentUserError(error));
                     });
+                if (accepted !== undefined)
+                    void deps.connectActions
+                        .sendAcceptanceWait(mutationId)
+                        .then(accepted, () => undefined);
                 output({ type: "messageSent", sessionId, steered });
             }),
         slashCommandInvoke: (command, argumentsValue) =>

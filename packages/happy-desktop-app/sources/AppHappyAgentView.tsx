@@ -1,5 +1,5 @@
 import {
-    COMPOSER_QUOTE_MAX_COUNT,
+    composerQuoteRefusal,
     type ConversationAttachment,
     type ConversationMediaItem,
     type HappyAgentContextGauge,
@@ -14751,14 +14751,7 @@ function HappyAgentConversationSurface(props: {
                     : {
                           onQuote: (capture: MessageQuoteCapture) =>
                               workspace.composerQuoteAdd(capture),
-                          quotesFull: () =>
-                              conversation.composer
-                                  .get()
-                                  .attachments.some(
-                                      (attachment) =>
-                                          attachment.kind === "messageQuotes" &&
-                                          attachment.quotes.length >= COMPOSER_QUOTE_MAX_COUNT,
-                                  ),
+                          quoteRefusal: () => composerQuoteRefusal(conversation.composer.get()),
                       })}
                 emptyContent={props.emptyContent}
                 agentAuthor={agentAuthor}

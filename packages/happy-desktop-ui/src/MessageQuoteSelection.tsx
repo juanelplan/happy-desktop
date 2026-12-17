@@ -18,8 +18,11 @@ export type MessageQuoteCapture = {
 export type MessageQuoteSelectionOptions = {
     /** Receives a quoted passage; without it nothing in the transcript can be quoted. */
     onQuote?: (capture: MessageQuoteCapture) => void;
-    /** Asked when the Quote control appears: the draft already holds all it may. */
-    quotesFull?: () => boolean;
+    /**
+     * Asked when the Quote control appears: why the draft takes no quote now,
+     * such as a full draft or one being sent. The control then says so instead.
+     */
+    quoteRefusal?: () => string | undefined;
 };
 
 /** The marker a message body carries when its words can be quoted. */
@@ -147,7 +150,8 @@ export function MessageQuoteSelection(
     if (!root || staged === null) return listener;
 
     if (staged.phase === "pill") {
-        const full = props.quotesFull?.() === true;
+        const refusal = props.quoteRefusal?.();
+        const full = refusal !== undefined;
         return (
             <>
                 {listener}
@@ -170,9 +174,7 @@ export function MessageQuoteSelection(
                             quoteOverlayPlace(node, staged.anchor, "above");
                             return escapeLayerRegister(node, "menu", dismiss);
                         }}
-                        title={
-                            full ? "This message already carries all the quotes it can" : undefined
-                        }
+                        title={refusal}
                         type="button"
                     >
                         <Octicon name="quote" size={14} />
@@ -204,6 +206,8 @@ export function MessageQuoteSelection(
                     replyDirty.current = dirty;
                 }}
                 onSubmit={(comment) => {
+                    // A draft being sent takes nothing; the reply waits here.
+                    if (props.quoteRefusal?.() !== undefined) return;
                     props.onQuote?.({
                         text: staged.text,
                         ...(comment.trim().length > 0 ? { comment } : {}),

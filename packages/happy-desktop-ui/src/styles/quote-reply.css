@@ -131,6 +131,22 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     resize: none;
+    /* Lines scrolled past either edge dissolve inside the field's inset rather
+       than being cut on it; at rest no text reaches the inset. */
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        black 6px,
+        black calc(100% - 6px),
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        black 6px,
+        black calc(100% - 6px),
+        transparent 100%
+    );
 }
 
 .happy-quote-reply__textarea::placeholder {

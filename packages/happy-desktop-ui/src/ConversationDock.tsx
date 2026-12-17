@@ -313,7 +313,11 @@ export function ConversationDock(props: ConversationDockProps) {
     };
     const attachmentRemoveEnabled =
         !props.disabled && props.onComposerAttachmentRemove !== undefined;
-    const quoteEditEnabled = !props.disabled && props.onComposerQuoteCommentUpdate !== undefined;
+    // A draft being sent is not edited under it, so its editor closes too.
+    const quoteEditEnabled =
+        !props.disabled &&
+        composer.submission.status !== "pending" &&
+        props.onComposerQuoteCommentUpdate !== undefined;
     // Gone with its quote: removed, or sent, while its editor was open.
     const editedQuote = quoteEditEnabled
         ? attachmentPreviews

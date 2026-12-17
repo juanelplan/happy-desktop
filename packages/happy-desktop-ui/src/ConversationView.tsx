@@ -305,8 +305,8 @@ export type ConversationViewProps = {
      * to it. Without it the transcript offers no Quote control.
      */
     onQuote?: MessageQuoteSelectionOptions["onQuote"];
-    /** Whether the draft already holds every quote it may; asked as the control appears. */
-    quotesFull?: () => boolean;
+    /** Why the draft takes no quote now; asked as the control appears. */
+    quoteRefusal?: () => string | undefined;
     /** Shows or hides the intermediate entries of a finished turn. */
     onTraceToggle?: (turnId: string) => void;
     /** Finished turns currently listing their intermediate entries. */
@@ -1538,7 +1538,7 @@ export function ConversationView(props: ConversationViewProps) {
                 <MessageQuoteSelection
                     onQuote={props.onQuote}
                     root={quoteRoot}
-                    {...(props.quotesFull ? { quotesFull: props.quotesFull } : {})}
+                    {...(props.quoteRefusal ? { quoteRefusal: props.quoteRefusal } : {})}
                 />
             ) : null}
         </section>
