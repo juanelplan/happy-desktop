@@ -57,7 +57,6 @@ import {
 } from "./messageTextLayout";
 import {
     messageReferencesNamed,
-    messageReferencesPlainText,
     messageReferencesResolve,
     messageReferencesSignature,
     messageNamedKey,
@@ -945,7 +944,7 @@ const MESSAGE_PREVIEW_HEIGHT = 10 * MESSAGE_PLAIN_LINE_HEIGHT;
 const MESSAGE_FOLD_CONTROL_HEIGHT = 24;
 function messagePlainBodyHeight(input: MessageRowHeightInput): number {
     return plainTextHeight(
-        messageReferencesPlainText(input.body, input.references),
+        input.body,
         messageBodyMeasure(
             input.width,
             input.treatment,
@@ -955,6 +954,7 @@ function messagePlainBodyHeight(input: MessageRowHeightInput): number {
         ),
         input.textCache,
         input.trailingExtraWidth,
+        input.references,
     );
 }
 /**
@@ -1022,10 +1022,11 @@ export function messageRowHeight(input: MessageRowHeightInput): number {
         if (input.bodyExpanded === undefined || full <= MESSAGE_PREVIEW_HEIGHT)
             return chrome + full;
         const folded = plainTextHeight(
-            messageReferencesPlainText(input.body, input.references),
+            input.body,
             messageFoldedBodyMeasure(input),
             input.textCache,
             input.trailingExtraWidth,
+            input.references,
         );
         return (
             chrome +
@@ -1304,10 +1305,11 @@ function peerWordsWidth(
     const text =
         input.bodyFormat === "plain"
             ? plainTextBodyWidth(
-                  messageReferencesPlainText(input.body, input.references),
+                  input.body,
                   measure,
                   input.textCache,
                   input.trailingExtraWidth,
+                  input.references,
               )
             : markdownBodyWidth(
                   messageReferencesResolve(input.body, input.references, false),

@@ -9,6 +9,7 @@ import {
 } from "happy-desktop-state";
 import { AgentTraceRow } from "../../src/AgentTraceRow";
 import { ConversationDock } from "../../src/ConversationDock";
+import { plainTextMessageFixtures } from "../../src/fixtures/plainTextMessages";
 import { Message } from "../../src/Message";
 import { MESSAGE_QUOTE_SHORTCUT, MessageQuoteSelection } from "../../src/MessageQuoteSelection";
 import { ThemeScope } from "../../src/ThemeScope";
@@ -288,6 +289,46 @@ export function QuoteReplyPage() {
                                         />
                                     </div>
                                 ))}
+                            </div>
+                        </ThemeScope>
+                    ))}
+                </div>
+            </Specimen>
+            <Specimen
+                detail="a sent quote reads as a quote in the bubble · own and incoming · the `>` markers drop, everything else stays as typed"
+                label="Sent quotes · light, dark, midnight"
+                number="03"
+                stage="app"
+            >
+                <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+                    {(["light", "dark", "midnight"] as const).map((mode) => (
+                        <ThemeScope key={mode} mode={mode}>
+                            <div
+                                data-screen={`sent-quotes-${mode}`}
+                                style={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: "16px",
+                                    width: `${String(PANE_WIDTHS.wide)}px`,
+                                    padding: "16px",
+                                    background: "var(--surface)",
+                                    border: "1px solid var(--divider)",
+                                    borderRadius: "var(--happy-radius-md)",
+                                }}
+                            >
+                                <Message
+                                    author="You"
+                                    body={plainTextMessageFixtures.quoted}
+                                    bodyFormat="plain"
+                                    own
+                                    time="21:42"
+                                />
+                                <Message
+                                    author="Maya Johnson"
+                                    body={plainTextMessageFixtures.quoted}
+                                    bodyFormat="plain"
+                                    time="21:43"
+                                />
                             </div>
                         </ThemeScope>
                     ))}
