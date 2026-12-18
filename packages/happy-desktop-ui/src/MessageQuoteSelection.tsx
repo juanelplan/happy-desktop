@@ -52,6 +52,24 @@ function quoteSourceOf(node: Node): Element | null {
     return elementOf(node)?.closest(`[${MESSAGE_QUOTE_SOURCE_ATTRIBUTE}]`) ?? null;
 }
 
+/** The last words in a body a reader can select, past the times beside them. */
+function selectableTextLast(body: Element): Text | undefined {
+    const view = body.ownerDocument.defaultView;
+    const walker = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    let last: Text | undefined;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement;
+        if (
+            node instanceof Text &&
+            quoteTextKey(node.data).length > 0 &&
+            parent &&
+            view?.getComputedStyle(parent).userSelect !== "none"
+        )
+            last = node;
+    }
+    return last;
+}
+
 /** Where `count` characters of `text` that are not whitespace or glyphs end. */
 function keyedLength(text: string, count: number): number {
     let seen = 0;
@@ -70,10 +88,21 @@ function keyedLength(text: string, count: number): number {
 function selectionStage(root: HTMLElement): Staged | undefined {
     const selection = root.ownerDocument.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return undefined;
-    const selected = selection.getRangeAt(0);
+    const selected = selection.getRangeAt(0).cloneRange();
     const body = quoteSourceOf(selected.startContainer);
     const messageId = body?.getAttribute(MESSAGE_QUOTE_SOURCE_ATTRIBUTE);
-    if (!body || !messageId || body !== quoteSourceOf(selected.endContainer)) return undefined;
+    if (!body || !messageId) return undefined;
+    // A triple-click on a body's last paragraph ends the selection at the
+    // start of whatever follows the body. Past its end it takes no words,
+    // so it ends with the body's last selectable words; one that takes words
+    // there is not a quote.
+    if (!body.contains(selected.endContainer)) {
+        const past = selected.cloneRange();
+        past.setStart(body, body.childNodes.length);
+        const last = selectableTextLast(body);
+        if (!last || quoteTextKey(past.toString()).length > 0) return undefined;
+        selected.setEnd(last, last.data.length);
+    }
     if (!root.contains(body)) return undefined;
     const text = selection.toString();
     if (text.trim().length === 0) return undefined;

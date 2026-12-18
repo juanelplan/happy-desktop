@@ -1,9 +1,11 @@
 /* Quoting a passage out of the transcript: the Quote control over a selection,
  * the reply editor under it, and the mark that keeps the passage visible while
- * the reply is written. Both float on the window's overlay lane in the popover
- * language of Tooltip and Menu: the plain surface, a hairline, and a short
- * faint drop. They leave the flow entirely, so nothing in the transcript moves
- * when they come or go. */
+ * the reply is written. Both float on the window's overlay lane, over the
+ * words they are about, so they stand off the transcript as a raised card: the
+ * card surface, which is lighter than the transcript in dark themes, a rim
+ * drawn from the text colour, and the floating drop of the other pills that
+ * hover over content. They leave the flow entirely, so nothing in the
+ * transcript moves when they come or go. */
 
 .happy-quote-pill,
 .happy-quote-pill *,
@@ -19,9 +21,9 @@
     z-index: var(--happy-z-overlay);
     font-family: var(--happy-font-ui);
     font-synthesis: none;
-    background: var(--surface);
-    border: 1px solid var(--modal-border);
-    box-shadow: 0 2px 8px var(--shadow-color);
+    background: var(--gen-ui-card);
+    border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+    box-shadow: 0 8px 24px var(--shadow-floating);
     -webkit-app-region: no-drag;
     app-region: no-drag;
 }
@@ -43,11 +45,11 @@
     appearance: none;
 }
 
-/* The ripple is a translucent tint, so it is laid over the plain surface
+/* The ripple is a translucent tint, so it is laid over the card surface
  * rather than in place of it: the pill floats over the transcript, and the
  * words under it must not show through. */
 .happy-quote-pill:hover {
-    background: linear-gradient(var(--surface-ripple), var(--surface-ripple)), var(--surface);
+    background: linear-gradient(var(--surface-ripple), var(--surface-ripple)), var(--gen-ui-card);
 }
 
 .happy-quote-pill:focus-visible {
@@ -61,7 +63,7 @@
 }
 
 .happy-quote-pill[aria-disabled="true"]:hover {
-    background: var(--surface);
+    background: var(--gen-ui-card);
 }
 
 .happy-quote-reply {
