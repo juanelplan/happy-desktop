@@ -27,6 +27,7 @@ import { reviewCommentPlace } from "./ReviewComment";
 import { QuoteReplyPopover } from "./QuoteReplyPopover";
 import {
     QUOTE_SELECTION_HIGHLIGHT,
+    quoteAnchorOf,
     quoteHighlightLayer,
     QuoteSourcesContext,
     type QuoteEditorRequest,
@@ -564,13 +565,27 @@ export function ConversationDock(props: ConversationDockProps) {
                             quotes,
                             refusal: quoteRefusal,
                             ...(props.disabled ? {} : { open: quoteEditorOpen }),
-                            scrolled: () => {
-                                // Only while nothing has been typed into it.
-                                if (
-                                    !quoteEditorDirty.current &&
-                                    (quoteEditor?.kind === "add" || quoteEditor?.side === "below")
-                                )
-                                    quoteEditorClose(false);
+                            scrolled: (byReader) => {
+                                if (quoteEditor?.kind !== "add" && quoteEditor?.side !== "below")
+                                    return;
+                                // The reader takes it away only while nothing is
+                                // typed into it; otherwise it goes with its passage.
+                                if (byReader) {
+                                    if (!quoteEditorDirty.current) quoteEditorClose(false);
+                                    return;
+                                }
+                                setQuoteEditor((open) => {
+                                    const anchor =
+                                        open?.kind === "add"
+                                            ? quoteAnchorOf(open.range)
+                                            : open && quoteSources?.anchorOf(open.quoteId);
+                                    return open &&
+                                        anchor &&
+                                        (anchor.top !== open.anchor.top ||
+                                            anchor.left !== open.anchor.left)
+                                        ? { ...open, anchor }
+                                        : open;
+                                });
                             },
                         })
                     }

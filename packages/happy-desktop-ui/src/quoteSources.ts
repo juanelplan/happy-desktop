@@ -64,8 +64,11 @@ export type QuoteSourcesDock = {
     readonly refusal: string | undefined;
     /** Opens the editor, unless an unsaved reply holds it; absent, nothing can be quoted. */
     readonly open?: (request: QuoteEditorRequest) => void;
-    /** The transcript scrolled, away from an editor anchored to it. */
-    readonly scrolled: () => void;
+    /**
+     * The transcript scrolled under an editor anchored to it: by the reader,
+     * away from it, or by itself, carrying the passage somewhere else.
+     */
+    readonly scrolled: (byReader: boolean) => void;
 };
 
 export type QuoteSources = {
@@ -85,6 +88,12 @@ export type QuoteSources = {
     where(quoteId: string): "above" | "below" | "visible" | undefined;
     reveal(quoteId: string): void;
 };
+
+/** Where a passage now sits in the viewport. */
+export function quoteAnchorOf(range: Range): QuoteAnchor {
+    const rect = range.getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+}
 
 /** The conversation view a dock and its transcript share. */
 export const QuoteSourcesContext = createContext<QuoteSources | undefined>(undefined);
@@ -292,10 +301,8 @@ export function quoteSourcesCreate(): QuoteSources {
             return undefined;
         },
         anchorOf(quoteId) {
-            const rect = found(quoteId)?.getBoundingClientRect();
-            return (
-                rect && { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
-            );
+            const range = found(quoteId);
+            return range && quoteAnchorOf(range);
         },
         where(quoteId) {
             const range = found(quoteId);

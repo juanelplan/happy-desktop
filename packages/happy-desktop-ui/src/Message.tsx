@@ -1518,7 +1518,7 @@ function messageListWheelPixels(event: WheelEvent, element: HTMLElement): number
     return event.deltaY;
 }
 /** Which way a key scrolls the transcript: 1 down, -1 up, 0 not at all. */
-function messageListKeyDirection(event: KeyboardEvent): number {
+export function messageListKeyDirection(event: KeyboardEvent): number {
     if (event.altKey || event.ctrlKey || event.metaKey) return 0;
     switch (event.key) {
         case "ArrowDown":

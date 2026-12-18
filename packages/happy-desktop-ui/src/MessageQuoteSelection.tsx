@@ -2,8 +2,10 @@ import { useState } from "react";
 import { composerQuoteTextClip } from "happy-desktop-state";
 import { escapeLayerRegister } from "./escapeLayers";
 import { commandModifierHeld, commandShortcut } from "./keyboardShortcut";
+import { messageListKeyDirection } from "./Message";
 import { quoteOverlayPlace } from "./quoteOverlayPlacement";
 import {
+    quoteAnchorOf,
     quoteRangeAt,
     quoteTextKey,
     type QuoteCapture,
@@ -34,6 +36,12 @@ function quoteShortcutMatches(event: KeyboardEvent): boolean {
  * draft: a highlight cannot say what the pointer looks like, so this does.
  */
 const PASSAGE_HOVER_ATTRIBUTE = "data-happy-quote-passage-hover";
+
+/**
+ * How long after the reader's wheel, touch or scroll key a scroll is still
+ * theirs: a wheel notch or a key animates over several frames.
+ */
+const READER_SCROLL_MS = 400;
 
 /** Controls in a message keep their own click, even on a quoted passage. */
 const INTERACTIVE =
@@ -123,7 +131,6 @@ function selectionStage(root: HTMLElement): Staged | undefined {
         start + (clipped ? keyedLength(words, quoteTextKey(clip).length - 1) : words.length);
     const range = clipped ? quoteRangeAt(body, start, end) : selected.cloneRange();
     if (!range) return undefined;
-    const rect = range.getBoundingClientRect();
     const capture: QuoteCapture = {
         text,
         ...(codeBlock ? { codeBlock } : {}),
@@ -131,12 +138,7 @@ function selectionStage(root: HTMLElement): Staged | undefined {
         source: { messageId, start, end },
         clipped,
     };
-    return {
-        kind: "add",
-        anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
-        capture,
-        range,
-    };
+    return { kind: "add", anchor: quoteAnchorOf(range), capture, range };
 }
 
 /**
@@ -240,14 +242,60 @@ export function MessageQuoteSelection(props: { readonly sources: QuoteSources })
             },
             options,
         );
-        // Scrolling takes the Quote control away at once, and an editor
-        // anchored to the transcript while nothing is typed into it.
+        // The reader scrolling takes the Quote control away at once, and an
+        // editor anchored to the transcript while nothing is typed into it. A
+        // scroll the reader did not ask for, as a streaming reply following
+        // its newest words makes, carries them along with their passage.
+        let readerUntil = 0;
+        let pressed = false;
+        const reader = () => {
+            readerUntil = performance.now() + READER_SCROLL_MS;
+        };
+        const readerOptions = { passive: true, signal: listening.signal };
+        root.addEventListener("wheel", (event) => away(event) || reader(), readerOptions);
+        root.addEventListener("touchmove", (event) => away(event) || reader(), readerOptions);
+        // A press held on the transcript, its scrollbar included, drags it.
+        root.addEventListener("pointerdown", (event) => (pressed = !away(event)), options);
+        for (const type of ["pointerup", "pointercancel"])
+            window?.addEventListener(type, () => (pressed = false), {
+                capture: true,
+                signal: listening.signal,
+            });
+        document.addEventListener(
+            "keydown",
+            (event) => {
+                const editing =
+                    event.target instanceof Element &&
+                    event.target.closest("input, textarea, select, [contenteditable]") !== null;
+                // Shift and an arrow grow the selection rather than scroll.
+                const selecting = event.shiftKey && event.key.startsWith("Arrow");
+                if (!editing && !selecting && messageListKeyDirection(event) !== 0) reader();
+            },
+            options,
+        );
+        let carry = 0;
+        const carryLater = () => {
+            if (carry !== 0 || !window) return;
+            carry = window.requestAnimationFrame(() => {
+                carry = 0;
+                setStaged((shown) => {
+                    if (!shown) return shown;
+                    const anchor = quoteAnchorOf(shown.range);
+                    return anchor.top === shown.anchor.top && anchor.left === shown.anchor.left
+                        ? shown
+                        : { ...shown, anchor };
+                });
+                sources.dock()?.scrolled(false);
+            });
+        };
         root.addEventListener(
             "scroll",
             (event) => {
                 if (away(event)) return;
-                setStaged(null);
-                sources.dock()?.scrolled();
+                if (pressed || performance.now() < readerUntil) {
+                    setStaged(null);
+                    sources.dock()?.scrolled(true);
+                } else carryLater();
                 hoverLater();
             },
             { capture: true, signal: listening.signal },
@@ -270,6 +318,7 @@ export function MessageQuoteSelection(props: { readonly sources: QuoteSources })
         return () => {
             listening.abort();
             if (frame !== 0) window?.cancelAnimationFrame(frame);
+            if (carry !== 0) window?.cancelAnimationFrame(carry);
             root.removeAttribute(PASSAGE_HOVER_ATTRIBUTE);
             sources.focus("passage", undefined);
         };
