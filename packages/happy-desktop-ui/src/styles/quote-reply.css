@@ -28,9 +28,10 @@
     app-region: no-drag;
 }
 
-/* The pill is the one action over the selection, so it takes the primary
- * button's face, as the editor's Quote button does; its rim is kept clear so
- * it is the same size when refused. */
+/* The pill is the one action over the selection, so it is drawn in the
+ * inverse surface: dark on a light transcript, light on a dark one, standing
+ * out from the words it floats over. Its rim is kept clear so it is the same
+ * size when refused. */
 .happy-quote-pill {
     display: flex;
     align-items: center;
@@ -40,8 +41,8 @@
     padding: 0 10px;
     border-color: transparent;
     border-radius: var(--happy-radius-pill);
-    background: var(--button-primary-background);
-    color: var(--button-primary-tint);
+    background: var(--surface-inverse);
+    color: var(--text-inverse);
     font-size: 12px;
     font-weight: 600;
     line-height: 16px;
@@ -50,9 +51,9 @@
     appearance: none;
 }
 
-/* Lifted with the primary button's overlay, so the label keeps its contrast. */
+/* Hovered, the face takes a little of its label's colour. */
 .happy-quote-pill:not([aria-disabled="true"]):hover {
-    background-image: linear-gradient(var(--button-primary-ripple), var(--button-primary-ripple));
+    background: color-mix(in srgb, var(--text-inverse) 12%, var(--surface-inverse));
 }
 
 .happy-quote-pill:focus-visible {
